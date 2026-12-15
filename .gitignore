@@ -1,0 +1,16 @@
+.DS_Store
+*.app/
+*.bundle/
+*.log
+*-status.txt
+.build/
+# Local prototypes
+/Check
+/Hush
+/Probe
+/*.command
+/Probe.swift
+/check.swift
+/main.swift
+/DESIGN.md
+/docs/superpowers/
