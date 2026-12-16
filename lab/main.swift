@@ -24,6 +24,7 @@ struct Peak {
 if CommandLine.arguments.contains("--test") {
     testRoute()
     testFIFO()
+    testVoiceEQ()
     let isolated = aggregate(tapID:"test",outputUID:nil)
     assert(isolated[kAudioAggregateDeviceSubDeviceListKey] == nil)
     assert(isolated[kAudioAggregateDeviceMainSubDeviceKey] == nil)
@@ -65,9 +66,9 @@ func aggregate(tapID: String, outputUID: String?) -> [String:Any] {
 }
 
 func measure(_ ids: [AudioObjectID]) throws -> String {
+    let voice = CommandLine.arguments.contains("--voice-eq")
     let route = try CommandLine.arguments.contains("--relay") ? Route() : nil
-    let isolated = route != nil && (route?.inputStreams != 0 || CommandLine.arguments.contains("--isolated"))
-    let fifo = isolated ? StereoFIFO() : nil
+    let isolated = route != nil && (voice || route?.inputStreams != 0 || CommandLine.arguments.contains("--isolated"))
     let description = CATapDescription(stereoMixdownOfProcesses:ids)
     description.isPrivate = true
     description.muteBehavior = route == nil ? .unmuted : .mutedWhenTapped
@@ -94,6 +95,8 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
               output.mSampleRate == format.mSampleRate else { return "Relay needs matching stereo Float32 streams" }
     }
     guard !isolated || (format.mChannelsPerFrame == 2 && format.mBytesPerFrame == 8) else { return "Expected stereo Float32 tap" }
+    guard !voice || (route != nil && format.mSampleRate > 7600) else { return "Voice EQ requires --relay and a compatible sample rate" }
+    let fifo = isolated ? StereoFIFO(eq:voice ? VoiceEQ(rate:format.mSampleRate) : nil) : nil
     let engine = try fifo.map { try playback($0,rate:format.mSampleRate) }
     defer { engine?.stop() }
     let queue = DispatchQueue(label:"HushMeter.audio")
@@ -127,8 +130,10 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     try check(AudioDeviceStart(device,proc),"Start meter")
     Thread.sleep(forTimeInterval:5)
     try check(AudioDeviceStop(device,proc),"Stop meter")
+    engine?.stop()
+    let gain = voice ? (fifo?.gainReport ?? "") + " • " : ""
     let stats = fifo.map { "isolated • rendered \($0.rendered) frames • underruns \($0.underruns.load(ordering:.relaxed)) • " } ?? ""
-    return queue.sync { stats + "\(Int(format.mSampleRate)) Hz • " + meter.pointee.result + (route == nil ? "" : " • copied \(meter.pointee.copied), skipped \(meter.pointee.missed)") }
+    return queue.sync { gain + stats + "\(Int(format.mSampleRate)) Hz • " + meter.pointee.result + (route == nil ? "" : " • copied \(meter.pointee.copied), skipped \(meter.pointee.missed)") }
 }
 let app = CommandLine.arguments.dropFirst().first(where:{["Music","Google Chrome","Spotify"].contains($0)}) ?? "Music"
 let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/HushMeter.log")

@@ -10,8 +10,16 @@ final class StereoFIFO: @unchecked Sendable {
     var rendered: Int { consumed.load(ordering:.acquiring) }
     let underruns = Atomic<Int>(0)
     private var primed = false
+    private var eq: VoiceEQ?
+    private var dry = 0.0, wet = 0.0
+    // Read only after the output engine stops.
+    var gainReport: String {
+        guard dry > 0, wet > 0 else { return "No measurable EQ signal" }
+        return String(format:"EQ RMS change %.2f dB",10*log10(wet/dry))
+    }
 
-    init(_ capacity: Int = 8192) {
+    init(_ capacity: Int = 8192, eq: VoiceEQ? = nil) {
+        self.eq = eq
         self.capacity = capacity
         data = .allocate(capacity: capacity * 2)
     }
@@ -45,6 +53,15 @@ final class StereoFIFO: @unchecked Sendable {
         primed = true
         for i in 0..<count {
             let offset = 2*((start+i)%capacity)
+            if eq != nil {
+                let x = SIMD2(Double(data[offset]),Double(data[offset+1]))
+                let y = eq!.apply(x)
+                dry += x.x*x.x + x.y*x.y
+                wet += y.x*y.x + y.y*y.y
+                left[i] = Float(y.x)
+                right[i] = Float(y.y)
+                continue
+            }
             left[i] = data[offset]
             right[i] = data[offset+1]
         }

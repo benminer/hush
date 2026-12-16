@@ -30,3 +30,21 @@ Output-only devices use the original single-device relay. For a duplex device, H
 To exercise the duplex path on built-in speakers, use `open HushMeter.app --args "Google Chrome" --relay --isolated`. The log includes frames read by the output engine and underruns after startup. The bounded queue inserts silence on starvation and rejects overflowing blocks. Independent clocks can drift, so this is a five-second test only. Expect a short gap at startup and some buffered audio to be discarded at teardown. Apollo hardware routing and end-to-end latency remain unverified.
 
 The log counts copied and skipped buffers. A 48 kHz built-in speaker test with a quiet Chrome tone copied 466 buffers and skipped zero. These are callback counts, not measurements of audible quality or end-to-end latency.
+
+## Voice EQ
+
+To audition the independent three-band parametric EQ for five seconds, start quiet playback and run:
+
+```sh
+open HushMeter.app --args "Google Chrome" --relay --voice-eq
+```
+
+This uses the isolated relay even on output-only devices. It applies the same curve independently to both channels without touching Music's equalizer. The fixed starting preset in `VoiceEQ.swift` uses overlapping bell filters:
+
+| Center | Gain | Q |
+| --- | ---: | ---: |
+| 950 Hz | −6 dB | 1.2 |
+| 2.2 kHz | −10 dB | 1.4 |
+| 3.8 kHz | −5 dB | 1.2 |
+
+The log reports the RMS level change across the filter and the original tap peak. A 2.2 kHz test tone should drop about 12.7 dB at 48 kHz. Music varies by arrangement. These are digital measurements before the speakers. The lab does not yet follow dictation or smoothly switch EQ on and off.
