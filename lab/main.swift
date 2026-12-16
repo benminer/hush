@@ -23,6 +23,11 @@ struct Peak {
 
 if CommandLine.arguments.contains("--test") {
     testRoute()
+    testFIFO()
+    let isolated = aggregate(tapID:"test",outputUID:nil)
+    assert(isolated[kAudioAggregateDeviceSubDeviceListKey] == nil)
+    assert(isolated[kAudioAggregateDeviceMainSubDeviceKey] == nil)
+    assert(isolated[kAudioAggregateDeviceTapListKey] != nil)
     var p = Peak()
     assert(p.result.hasPrefix("No samples"))
     p.include([0,0],2)
@@ -44,25 +49,32 @@ func outputs(_ app: String) throws -> [AudioObjectID] {
 func check(_ status: OSStatus, _ stage: String) throws {
     if status != 0 { throw NSError(domain:stage,code:Int(status)) }
 }
+func aggregate(tapID: String, outputUID: String?) -> [String:Any] {
+    var spec: [String:Any] = [
+        kAudioAggregateDeviceNameKey:"Hush Meter",
+        kAudioAggregateDeviceUIDKey:UUID().uuidString,
+        kAudioAggregateDeviceIsPrivateKey:true,
+        kAudioAggregateDeviceTapAutoStartKey:true,
+        kAudioAggregateDeviceTapListKey:[[kAudioSubTapUIDKey:tapID]]
+    ]
+    if let outputUID {
+        spec[kAudioAggregateDeviceMainSubDeviceKey] = outputUID
+        spec[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey:outputUID]]
+    }
+    return spec
+}
+
 func measure(_ ids: [AudioObjectID]) throws -> String {
     let route = try CommandLine.arguments.contains("--relay") ? Route() : nil
+    let isolated = route != nil && (route?.inputStreams != 0 || CommandLine.arguments.contains("--isolated"))
+    let fifo = isolated ? StereoFIFO() : nil
     let description = CATapDescription(stereoMixdownOfProcesses:ids)
     description.isPrivate = true
     description.muteBehavior = route == nil ? .unmuted : .mutedWhenTapped
     var tap: AudioObjectID = 0
     try check(AudioHardwareCreateProcessTap(description,&tap),"Create tap")
     defer { AudioHardwareDestroyProcessTap(tap) }
-    var spec: [String:Any] = [
-        kAudioAggregateDeviceNameKey:"Hush Meter",
-        kAudioAggregateDeviceUIDKey:UUID().uuidString,
-        kAudioAggregateDeviceIsPrivateKey:true,
-        kAudioAggregateDeviceTapAutoStartKey:true,
-        kAudioAggregateDeviceTapListKey:[[kAudioSubTapUIDKey:description.uuid.uuidString]]
-    ]
-    if let route {
-        spec[kAudioAggregateDeviceMainSubDeviceKey] = route.uid
-        spec[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey:route.uid]]
-    }
+    let spec = aggregate(tapID:description.uuid.uuidString,outputUID:isolated ? nil : route?.uid)
     var device: AudioObjectID = 0
     try check(AudioHardwareCreateAggregateDevice(spec as CFDictionary,&device),"Create private device")
     defer { AudioHardwareDestroyAggregateDevice(device) }
@@ -72,7 +84,7 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     try check(AudioObjectGetPropertyData(device,&addr,0,nil,&size,&format),"Read format")
     guard format.mFormatID == kAudioFormatLinearPCM, format.mBitsPerChannel == 32,
           format.mFormatFlags & kAudioFormatFlagIsFloat != 0 else { return "Unsupported format" }
-    if route != nil {
+    if route != nil && !isolated {
         var output = AudioStreamBasicDescription()
         addr.mScope = kAudioDevicePropertyScopeOutput
         try check(AudioObjectGetPropertyData(device,&addr,0,nil,&size,&output),"Read output format")
@@ -81,13 +93,22 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
               output.mFormatID == format.mFormatID, output.mFormatFlags == format.mFormatFlags,
               output.mSampleRate == format.mSampleRate else { return "Relay needs matching stereo Float32 streams" }
     }
+    guard !isolated || (format.mChannelsPerFrame == 2 && format.mBytesPerFrame == 8) else { return "Expected stereo Float32 tap" }
+    let engine = try fifo.map { try playback($0,rate:format.mSampleRate) }
+    defer { engine?.stop() }
     let queue = DispatchQueue(label:"HushMeter.audio")
     var proc: AudioDeviceIOProcID?
     let meter = UnsafeMutablePointer<Peak>.allocate(capacity:1)
     meter.initialize(to:Peak())
     defer { meter.deinitialize(count:1); meter.deallocate() }
     try check(AudioDeviceCreateIOProcIDWithBlock(&proc,device,queue) { _,input,_,output,_ in
-        if route != nil {
+        if let fifo {
+            guard input.pointee.mNumberBuffers == 1, fifo.push(input.pointee.mBuffers) else {
+                meter.pointee.missed += 1
+                return
+            }
+            meter.pointee.copied += 1
+        } else if route != nil {
             guard input.pointee.mNumberBuffers == 1, output.pointee.mNumberBuffers == 1,
                   copyStereo(input.pointee.mBuffers,output.pointee.mBuffers) else {
                 meter.pointee.missed += 1
@@ -106,7 +127,8 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     try check(AudioDeviceStart(device,proc),"Start meter")
     Thread.sleep(forTimeInterval:5)
     try check(AudioDeviceStop(device,proc),"Stop meter")
-    return queue.sync { "\(Int(format.mSampleRate)) Hz • " + meter.pointee.result + (route == nil ? "" : " • copied \(meter.pointee.copied), skipped \(meter.pointee.missed)") }
+    let stats = fifo.map { "isolated • rendered \($0.rendered) frames • underruns \($0.underruns.load(ordering:.relaxed)) • " } ?? ""
+    return queue.sync { stats + "\(Int(format.mSampleRate)) Hz • " + meter.pointee.result + (route == nil ? "" : " • copied \(meter.pointee.copied), skipped \(meter.pointee.missed)") }
 }
 let app = CommandLine.arguments.dropFirst().first(where:{["Music","Google Chrome","Spotify"].contains($0)}) ?? "Music"
 let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/HushMeter.log")

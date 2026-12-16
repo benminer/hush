@@ -19,7 +19,6 @@ struct Route {
         address.mScope = kAudioDevicePropertyScopeInput
         try check(AudioObjectGetPropertyDataSize(device,&address,0,nil,&size),"Input streams")
         inputStreams = Int(size)/4
-        guard inputStreams == 0 else { throw NSError(domain:"Use an output-only device for this lab",code:1) }
     }
 }
 

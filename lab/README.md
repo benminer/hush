@@ -25,6 +25,8 @@ open HushMeter.app --args "Google Chrome" --relay
 
 The relay temporarily suppresses the selected processes' direct playback while a private Core Audio aggregate device copies the stereo samples to the default output. Other tabs sharing the same Chrome audio process are affected. Avoid calls, live sessions and sources routed to a different device. Run only one experiment at a time.
 
-This first test accepts output-only devices with matching interleaved stereo Float32 streams. It rejects duplex interfaces (including typical Apollo configurations) before starting the tap to avoid relaying hardware inputs. Unsupported callback layouts can cause a brief dropout. Direct playback should return when the five-second test stops.
+Output-only devices use the original single-device relay. For a duplex device, Hush Meter automatically creates a tap-only capture device and sends stereo samples through a separate AVAudioEngine output. No hardware input is attached to that capture device. The output follows the system default stereo mix. Check monitor routing before testing a multichannel interface.
+
+To exercise the duplex path on built-in speakers, use `open HushMeter.app --args "Google Chrome" --relay --isolated`. The log includes frames read by the output engine and underruns after startup. The bounded queue inserts silence on starvation and rejects overflowing blocks. Independent clocks can drift, so this is a five-second test only. Expect a short gap at startup and some buffered audio to be discarded at teardown. Apollo hardware routing and end-to-end latency remain unverified.
 
 The log counts copied and skipped buffers. A 48 kHz built-in speaker test with a quiet Chrome tone copied 466 buffers and skipped zero. These are callback counts, not measurements of audible quality or end-to-end latency.
