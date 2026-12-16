@@ -5,6 +5,8 @@ import Accelerate
 struct Peak {
     var value: Float = 0
     var count = 0
+    var copied = 0
+    var missed = 0
     mutating func include(_ samples: UnsafePointer<Float>, _ n: Int) {
         guard n > 0 else { return }
         var peak: Float = 0
@@ -20,6 +22,7 @@ struct Peak {
 }
 
 if CommandLine.arguments.contains("--test") {
+    testRoute()
     var p = Peak()
     assert(p.result.hasPrefix("No samples"))
     p.include([0,0],2)
@@ -42,19 +45,24 @@ func check(_ status: OSStatus, _ stage: String) throws {
     if status != 0 { throw NSError(domain:stage,code:Int(status)) }
 }
 func measure(_ ids: [AudioObjectID]) throws -> String {
+    let route = try CommandLine.arguments.contains("--relay") ? Route() : nil
     let description = CATapDescription(stereoMixdownOfProcesses:ids)
     description.isPrivate = true
-    description.muteBehavior = .unmuted
+    description.muteBehavior = route == nil ? .unmuted : .mutedWhenTapped
     var tap: AudioObjectID = 0
     try check(AudioHardwareCreateProcessTap(description,&tap),"Create tap")
     defer { AudioHardwareDestroyProcessTap(tap) }
-    let spec: [String:Any] = [
+    var spec: [String:Any] = [
         kAudioAggregateDeviceNameKey:"Hush Meter",
         kAudioAggregateDeviceUIDKey:UUID().uuidString,
         kAudioAggregateDeviceIsPrivateKey:true,
         kAudioAggregateDeviceTapAutoStartKey:true,
         kAudioAggregateDeviceTapListKey:[[kAudioSubTapUIDKey:description.uuid.uuidString]]
     ]
+    if let route {
+        spec[kAudioAggregateDeviceMainSubDeviceKey] = route.uid
+        spec[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey:route.uid]]
+    }
     var device: AudioObjectID = 0
     try check(AudioHardwareCreateAggregateDevice(spec as CFDictionary,&device),"Create private device")
     defer { AudioHardwareDestroyAggregateDevice(device) }
@@ -64,12 +72,29 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     try check(AudioObjectGetPropertyData(device,&addr,0,nil,&size,&format),"Read format")
     guard format.mFormatID == kAudioFormatLinearPCM, format.mBitsPerChannel == 32,
           format.mFormatFlags & kAudioFormatFlagIsFloat != 0 else { return "Unsupported format" }
+    if route != nil {
+        var output = AudioStreamBasicDescription()
+        addr.mScope = kAudioDevicePropertyScopeOutput
+        try check(AudioObjectGetPropertyData(device,&addr,0,nil,&size,&output),"Read output format")
+        guard format.mChannelsPerFrame == 2, format.mBytesPerFrame == 8,
+              output.mChannelsPerFrame == 2, output.mBytesPerFrame == 8,
+              output.mFormatID == format.mFormatID, output.mFormatFlags == format.mFormatFlags,
+              output.mSampleRate == format.mSampleRate else { return "Relay needs matching stereo Float32 streams" }
+    }
     let queue = DispatchQueue(label:"HushMeter.audio")
     var proc: AudioDeviceIOProcID?
     let meter = UnsafeMutablePointer<Peak>.allocate(capacity:1)
     meter.initialize(to:Peak())
     defer { meter.deinitialize(count:1); meter.deallocate() }
-    try check(AudioDeviceCreateIOProcIDWithBlock(&proc,device,queue) { _,input,_,_,_ in
+    try check(AudioDeviceCreateIOProcIDWithBlock(&proc,device,queue) { _,input,_,output,_ in
+        if route != nil {
+            guard input.pointee.mNumberBuffers == 1, output.pointee.mNumberBuffers == 1,
+                  copyStereo(input.pointee.mBuffers,output.pointee.mBuffers) else {
+                meter.pointee.missed += 1
+                return
+            }
+            meter.pointee.copied += 1
+        }
         for buffer in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating:input)) {
             if let bytes = buffer.mData {
                 meter.pointee.include(bytes.assumingMemoryBound(to:Float.self),Int(buffer.mDataByteSize)/4)
@@ -81,7 +106,7 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     try check(AudioDeviceStart(device,proc),"Start meter")
     Thread.sleep(forTimeInterval:5)
     try check(AudioDeviceStop(device,proc),"Stop meter")
-    return queue.sync { "\(Int(format.mSampleRate)) Hz • " + meter.pointee.result }
+    return queue.sync { "\(Int(format.mSampleRate)) Hz • " + meter.pointee.result + (route == nil ? "" : " • copied \(meter.pointee.copied), skipped \(meter.pointee.missed)") }
 }
 let app = CommandLine.arguments.dropFirst().first(where:{["Music","Google Chrome","Spotify"].contains($0)}) ?? "Music"
 let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/HushMeter.log")

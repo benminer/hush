@@ -36,3 +36,7 @@ Music's Equalizer window must stay open for EQ controls. Volume mode works witho
 3. Expand **Hush Voice EQ** and click **Apply to Hush Voice** to write the ten bands to that preset. Select Hush Voice in Music and leave the window open. Preview with a vocal track.
 
 The EQ controls depend on English Music window and preset names. If Hush exits unexpectedly, check Music's EQ switch and volume before resuming playback.
+
+## Experimental audio lab
+
+The [Core Audio lab](lab/README.md) runs separately from Hush. It can meter one app or briefly relay stereo playback on supported outputs.
