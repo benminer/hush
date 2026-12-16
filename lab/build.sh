@@ -10,10 +10,10 @@ cat > "$app/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>Hush Meter</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
-<key>NSAudioCaptureUsageDescription</key><string>Measure or relay the selected app's playback level for five seconds. No audio is saved.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Measure or relay the selected app's playback level for a short test. No audio is saved.</string>
 </dict></plist>
 PLIST
-swiftc ../Inputs.swift Route.swift Playback.swift VoiceEQ.swift main.swift -o "$app/MacOS/HushMeter"
+swiftc ../Inputs.swift Route.swift Playback.swift Dynamics.swift VoiceEQ.swift main.swift -o "$app/MacOS/HushMeter"
 codesign -s - -f HushMeter.app
 codesign --verify --strict HushMeter.app
 "$app/MacOS/HushMeter" --test

@@ -10,15 +10,22 @@ final class StereoFIFO: @unchecked Sendable {
     var rendered: Int { consumed.load(ordering:.acquiring) }
     let underruns = Atomic<Int>(0)
     private var primed = false
+    let active = Atomic<Bool>(false)
+    private var envelope: Envelope?
     private var eq: VoiceEQ?
+    private var fullDry = 0.0, fullWet = 0.0
     private var dry = 0.0, wet = 0.0
     // Read only after the output engine stops.
     var gainReport: String {
         guard dry > 0, wet > 0 else { return "No measurable EQ signal" }
-        return String(format:"EQ RMS change %.2f dB",10*log10(wet/dry))
+        if fullDry > 0 && fullWet > 0 {
+            return String(format:"Full effect %.2f dB • final mix %.2f",10*log10(fullWet/fullDry),envelope?.mix ?? 0)
+        }
+        return String(format:"RMS change %.2f dB",10*log10(wet/dry))
     }
 
-    init(_ capacity: Int = 8192, eq: VoiceEQ? = nil) {
+    init(_ capacity: Int = 8192, eq: VoiceEQ? = nil, envelope: Envelope? = nil) {
+        self.envelope = envelope
         self.eq = eq
         self.capacity = capacity
         data = .allocate(capacity: capacity * 2)
@@ -51,11 +58,20 @@ final class StereoFIFO: @unchecked Sendable {
             return
         }
         primed = true
+        let on = active.load(ordering:.relaxed)
         for i in 0..<count {
             let offset = 2*((start+i)%capacity)
             if eq != nil {
                 let x = SIMD2(Double(data[offset]),Double(data[offset+1]))
-                let y = eq!.apply(x)
+                var y = eq!.apply(x)
+                if let mix = envelope?.next(on) {
+                    // Crossfade to filtered audio at quarter amplitude (about -12 dB).
+                    y = x + (y * 0.25 - x) * mix
+                    if mix == 1 {
+                        fullDry += x.x*x.x + x.y*x.y
+                        fullWet += y.x*y.x + y.y*y.y
+                    }
+                }
                 dry += x.x*x.x + x.y*x.y
                 wet += y.x*y.x + y.y*y.y
                 left[i] = Float(y.x)

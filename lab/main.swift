@@ -24,6 +24,7 @@ struct Peak {
 if CommandLine.arguments.contains("--test") {
     testRoute()
     testFIFO()
+    testDynamics()
     testVoiceEQ()
     let isolated = aggregate(tapID:"test",outputUID:nil)
     assert(isolated[kAudioAggregateDeviceSubDeviceListKey] == nil)
@@ -66,7 +67,9 @@ func aggregate(tapID: String, outputUID: String?) -> [String:Any] {
 }
 
 func measure(_ ids: [AudioObjectID]) throws -> String {
-    let voice = CommandLine.arguments.contains("--voice-eq")
+    let follow = CommandLine.arguments.contains("--follow")
+    let dynamic = follow || CommandLine.arguments.contains("--preview")
+    let voice = dynamic || CommandLine.arguments.contains("--voice-eq")
     let route = try CommandLine.arguments.contains("--relay") ? Route() : nil
     let isolated = route != nil && (voice || route?.inputStreams != 0 || CommandLine.arguments.contains("--isolated"))
     let description = CATapDescription(stereoMixdownOfProcesses:ids)
@@ -96,7 +99,7 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     }
     guard !isolated || (format.mChannelsPerFrame == 2 && format.mBytesPerFrame == 8) else { return "Expected stereo Float32 tap" }
     guard !voice || (route != nil && format.mSampleRate > 7600) else { return "Voice EQ requires --relay and a compatible sample rate" }
-    let fifo = isolated ? StereoFIFO(eq:voice ? VoiceEQ(rate:format.mSampleRate) : nil) : nil
+    let fifo = isolated ? StereoFIFO(eq:voice ? VoiceEQ(rate:format.mSampleRate) : nil, envelope:dynamic ? Envelope(rate:format.mSampleRate) : nil) : nil
     let engine = try fifo.map { try playback($0,rate:format.mSampleRate) }
     defer { engine?.stop() }
     let queue = DispatchQueue(label:"HushMeter.audio")
@@ -128,12 +131,42 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     guard let proc else { return "Missing IO callback" }
     defer { AudioDeviceDestroyIOProcID(device,proc) }
     try check(AudioDeviceStart(device,proc),"Start meter")
-    Thread.sleep(forTimeInterval:5)
+    var sessions = 0
+    if dynamic, let fifo {
+        let start = ProcessInfo.processInfo.systemUptime
+        var previous = false
+        repeat {
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            if elapsed >= (follow ? 30 : 5) { break }
+            let on: Bool
+            if follow {
+                do { on = dictating(try snapshot()) }
+                catch {
+                    fifo.active.store(false,ordering:.relaxed)
+                    AudioDeviceStop(device,proc)
+                    throw error
+                }
+            } else {
+                on = elapsed >= 1 && elapsed < 3
+            }
+            if on != previous {
+                fifo.active.store(on,ordering:.relaxed)
+                if on { sessions += 1 }
+                previous = on
+            }
+            Thread.sleep(forTimeInterval:0.025)
+        } while true
+        fifo.active.store(false,ordering:.relaxed)
+        if follow { Thread.sleep(forTimeInterval:1.4) }
+    } else {
+        Thread.sleep(forTimeInterval:5)
+    }
     try check(AudioDeviceStop(device,proc),"Stop meter")
     engine?.stop()
     let gain = voice ? (fifo?.gainReport ?? "") + " • " : ""
     let stats = fifo.map { "isolated • rendered \($0.rendered) frames • underruns \($0.underruns.load(ordering:.relaxed)) • " } ?? ""
-    return queue.sync { gain + stats + "\(Int(format.mSampleRate)) Hz • " + meter.pointee.result + (route == nil ? "" : " • copied \(meter.pointee.copied), skipped \(meter.pointee.missed)") }
+    let summary = dynamic ? "Sessions: \(sessions) • " : ""
+    return queue.sync { summary + gain + stats + "\(Int(format.mSampleRate)) Hz • " + meter.pointee.result + (route == nil ? "" : " • copied \(meter.pointee.copied), skipped \(meter.pointee.missed)") }
 }
 let app = CommandLine.arguments.dropFirst().first(where:{["Music","Google Chrome","Spotify"].contains($0)}) ?? "Music"
 let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/HushMeter.log")
@@ -146,7 +179,7 @@ do {
     for _ in 0..<240 {
         let ids = try outputs(app)
         if !ids.isEmpty {
-            try report("Measuring for five seconds")
+            try report(CommandLine.arguments.contains("--follow") ? "Following dictation for 30 seconds" : "Measuring for five seconds")
             try report(measure(ids))
             exit(0)
         }

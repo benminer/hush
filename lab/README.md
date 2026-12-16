@@ -48,3 +48,18 @@ This uses the isolated relay even on output-only devices. It applies the same cu
 | 3.8 kHz | −5 dB | 1.2 |
 
 The log reports the RMS level change across the filter and the original tap peak. A 2.2 kHz test tone should drop about 12.7 dB at 48 kHz. Music varies by arrangement. These are digital measurements before the speakers. The lab does not yet follow dictation or smoothly switch EQ on and off.
+
+## Dictation and preview
+
+Build the lab once with `./build.sh` from this directory. Play a quiet track in Chrome for at least 35 seconds. Choose one command at a time:
+
+```sh
+open HushMeter.app --args "Google Chrome" --relay --preview
+open HushMeter.app --args "Google Chrome" --relay --follow
+```
+
+Preview simulates one session from seconds 1–3 of a five-second run. Follow watches Willow Voice and Wispr Flow input activity every 25 ms for 30 seconds, then allows 1.4 seconds for release. Start dictation after playback begins. Try holding Fn and then locking with a double tap. Overlapping inputs count as one session. The timer ends even if you are still dictating.
+
+Both modes crossfade from dry stereo to the filtered signal at quarter amplitude over 75 ms. After the last input closes, the effect holds for 400 ms and fades out over 900 ms. The log reports the number of sessions, RMS change during full effect when measurable, and final mix (0 means dry). These settings are independent of Hush 1.1. Disable the installed app before testing Music to avoid double processing. Use Chrome to leave Hush running unchanged.
+
+The lab taps the processes active at startup. Keep playback continuous and avoid changing tabs or output devices during the test.
