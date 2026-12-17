@@ -6,7 +6,7 @@ Hush watches Core Audio input activity, so it works with hold-to-talk and locked
 
 ![Hard Cut panel showing a simulated dictation](concepts/hard-cut.png)
 
-The Hard Cut panel shows the selected ducking depth and Smart Pause countdown. The waveform illustrates the setting, not live audio. Adjust native ducking from 0 to 24 dB while idle. At 0 dB the vocal EQ still applies. Open **Settings** for playback options, dictation apps, Smart Pause, login and quit.
+The Hard Cut panel shows the selected ducking depth and Smart Pause countdown. The waveform scrolls while dictating with the panel open. It illustrates the setting, not live audio. Adjust native ducking from 0 to 24 dB while idle. At 0 dB the vocal EQ still applies. Open **Settings** for playback options, dictation apps, Smart Pause, login and quit.
 
 ## Build and run
 
@@ -58,3 +58,5 @@ The EQ controls depend on English Music window and preset names. If Hush exits u
 ## Experimental audio lab
 
 The [Core Audio lab](lab/README.md) runs separately from Hush. It can meter one app or briefly relay stereo playback on supported outputs.
+
+[Compare the three Hard Cut motion studies](concepts/motion.html) by opening the HTML file locally. Tape Feed is the shipping treatment.

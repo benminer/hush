@@ -1,0 +1,36 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Hush — Hard Cut motion studies</title>
+<style>
+*{box-sizing:border-box}body{background:#222326;color:#e7e3d6;font:13px Menlo,monospace;margin:0}main{max-width:1200px;margin:auto;padding:32px 16px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #777;padding-bottom:18px}h1{margin:0;font:900 25px Helvetica;letter-spacing:-1px}button{background:#ff6427;color:#151515;font:bold 14px Helvetica;border:2px solid #111;padding:10px 18px;box-shadow:2px 2px #000;cursor:pointer}section{display:flex;flex-wrap:wrap;justify-content:center;gap:24px}article{width:min(366px,100%)}h2{font:bold 15px Menlo;margin:24px 0 14px}b{color:#ff7949}figure{position:relative;margin:0}img{display:block;width:100%}canvas{position:absolute;left:8.2%;top:38.19%;width:83.6%;height:13.65%}p{line-height:1.5;color:#c7c6c4}footer{margin-top:14px;color:#bbb}
+</style>
+<main><header><h1>HUSH / HARD CUT</h1><button>Pause motion</button></header><section></section><footer>Motion studies · Simulated displays · No audio access</footer></main>
+<script>
+const names=['TAPE FEED','SWEEP','PUNCH'];
+const notes=['The signal travels under a fixed marker. The orange section shows the cut.','A narrow scan line redraws the signal from left to right.','The orange bars compress together, then ease back to full height.'];
+const panels=names.map((name,k)=>{
+ const el=document.createElement('article');
+ el.innerHTML='<h2><b>0'+(k+1)+'</b> / '+name+'</h2><figure><img src="hard-cut.png" alt="Hard Cut panel during dictation"><canvas width="612" height="148"></canvas></figure><p>'+notes[k]+'</p>';
+ document.querySelector('section').append(el);
+ return el.querySelector('canvas').getContext('2d');
+});
+let time=0,last=0,run=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const button=document.querySelector('button');
+function frame(now){
+ if(run)time+=(now-last)/1000;
+ last=now;
+ panels.forEach((g,k)=>{
+ g.fillStyle='#181817';g.fillRect(0,0,612,148);
+ const head=time*42%100;
+ for(let i=0;i<100;i++){
+ const t=i+(k===0?time*16:k===1?Math.floor(time*.42+(100-i)/100)*8:0);
+ const scale=i<47?1:k===2?.75+.25*Math.tanh(3*Math.cos(time*2.6)):.5;
+ const h=4+144*Math.pow(Math.abs(Math.sin(t*.152)*Math.cos(t*1.72)),.65)*scale;
+ g.fillStyle=i<47?'#a09d94':'#ff6427';g.fillRect(i*6.12,74-h/2,3.85,h);
+ }
+ g.fillStyle='#eee';for(let y=0;y<148;y+=12)g.fillRect(287,y,2,6);
+ if(k===1){g.fillStyle='#ffca82';g.fillRect(head*6.12,0,3,148)}
+ });
+ if(run)requestAnimationFrame(frame)
+}
+button.onclick=()=>{run=!run;button.textContent=run?'Pause motion':'Play motion';if(run){last=performance.now();requestAnimationFrame(frame)}};
+if(!run)button.textContent='Play motion';frame(performance.now());
+</script></html>

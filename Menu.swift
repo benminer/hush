@@ -40,6 +40,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var preview = false
     @Published var login = SMAppService.mainApp.status == .enabled
     @Published var message = ""
+    @Published var visible = false
     @Published var settings = false
     @Published var expanded = false
     @Published var bands = [0,0,0,-2,-5,-9,-12,-9,-3,0]
@@ -136,6 +137,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
         try? updateMusic(active:false,quitting:true)
     }
     func tick() {
+        if visible != panel.isShown { visible = panel.isShown }
         guard !busy, recovery == nil, Date() >= retry else { return }
         busy = true
         defer { busy = false }
@@ -246,7 +248,7 @@ struct Panel: View {
         VStack(alignment:.leading,spacing:10) {
             let level = mode == "Hybrid" ? $hybrid : $volume
             Display(value:native ? depth : mode == "EQ" ? 100 : level.wrappedValue,
-                    native:native,eq:native || mode != "Volume")
+                    native:native,eq:native || mode != "Volume",moving:c.active && c.pause.track == nil && c.visible)
             if native {
                 HStack {
                     Text("0")

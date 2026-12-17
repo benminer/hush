@@ -21,6 +21,8 @@ struct Display: View {
     let value: Int
     let native: Bool
     let eq: Bool
+    let moving: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
         VStack(spacing:0) {
             HStack {
@@ -31,30 +33,42 @@ struct Display: View {
             HStack(alignment:.firstTextBaseline) {
                 Text(native && value > 0 ? "−\(value)" : "\(value)")
                     .font(.system(size:76,weight:.black)).tracking(-5)
+                    .contentTransition(.numericText(value:Double(value)))
+                    .animation(reduced ? nil : .easeOut(duration:0.14),value:value)
                 Spacer()
                 Text(native ? "dB" : "/ 100").font(.system(size:30,weight:.black))
             }.foregroundStyle(orange)
-            Canvas { context,size in
-                let step = size.width / 100
-                let gain = native ? pow(10,Double(-value)/20) : Double(value)/100
-                for i in 0..<100 {
-                    let t = Double(i)
-                    let shape = abs(sin(t*0.152)*cos(t*1.72))
-                    let scale = i < 47 ? 1.0 : sqrt(gain)
-                    let h = 2 + (size.height-2)*pow(shape,0.65)*scale
-                    let bar = CGRect(x:t*step,y:(size.height-h)/2,width:step*0.63,height:h)
-                    context.fill(Path(bar),with:.color(i < 47 ? paper.opacity(0.65) : orange))
+            if moving && !reduced {
+                TimelineView(.animation(minimumInterval:1.0/24)) { frame in
+                    waveform(phase:frame.date.timeIntervalSinceReferenceDate * 16)
                 }
-                var marker = Path()
-                marker.move(to:CGPoint(x:47*step,y:0))
-                marker.addLine(to:CGPoint(x:47*step,y:size.height))
-                context.stroke(marker,with:.color(.white),style:StrokeStyle(lineWidth:1,dash:[3,3]))
-            }.frame(height:74).accessibilityHidden(true)
+            } else {
+                waveform(phase:0)
+            }
         }.padding(13).background(ink).clipShape(RoundedRectangle(cornerRadius:3))
+    }
+    private func waveform(phase: Double) -> some View {
+        Canvas { context,size in
+            let step = size.width / 100
+            let gain = native ? pow(10,Double(-value)/20) : Double(value)/100
+            for i in 0..<100 {
+                let t = Double(i) + phase
+                let shape = abs(sin(t*0.152)*cos(t*1.72))
+                let scale = i < 47 ? 1.0 : sqrt(gain)
+                let h = 2 + (size.height-2)*pow(shape,0.65)*scale
+                let bar = CGRect(x:Double(i)*step,y:(size.height-h)/2,width:step*0.63,height:h)
+                context.fill(Path(bar),with:.color(i < 47 ? paper.opacity(0.65) : orange))
+            }
+            var marker = Path()
+            marker.move(to:CGPoint(x:47*step,y:0))
+            marker.addLine(to:CGPoint(x:47*step,y:size.height))
+            context.stroke(marker,with:.color(.white),style:StrokeStyle(lineWidth:1,dash:[3,3]))
+        }.frame(height:74).accessibilityHidden(true)
     }
 }
 
 struct PauseStrip: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
     let seconds: Int
     let start: Double?
     let paused: Bool
@@ -67,6 +81,8 @@ struct PauseStrip: View {
                 Spacer()
                 Text(String(format:"%02d:%02d",left/60,left%60))
                     .font(.system(size:30,weight:.black)).monospacedDigit().tracking(-1)
+                    .contentTransition(.numericText(countsDown:true))
+                    .animation(reduced ? nil : .easeOut(duration:0.2),value:left)
             }
             Canvas { context,size in
                 context.clip(to:Path(CGRect(x:0,y:0,width:size.width*min(1,Double(elapsed)/Double(max(1,seconds))),height:9)))
