@@ -14,6 +14,11 @@ final class StereoFIFO: @unchecked Sendable {
     let active = Atomic<Bool>(false)
     private var envelope: Envelope?
     private var eq: VoiceEQ?
+    let settings = Atomic<Int>(VoiceEQ.standard)
+    private var applied = VoiceEQ.standard
+    private var previousEQ: VoiceEQ?
+    private let rate: Double
+    private var blend = 1.0
     private var fullDry = 0.0, fullWet = 0.0
     private let tape: TapeFeed?
     private let interval: Int
@@ -30,6 +35,7 @@ final class StereoFIFO: @unchecked Sendable {
     }
 
     init(_ capacity: Int = 8192, eq: VoiceEQ? = nil, envelope: Envelope? = nil, tape: TapeFeed? = nil, rate: Double = 48000) {
+        self.rate = rate
         self.tape = tape
         interval = Int(rate/24)
         self.envelope = envelope
@@ -75,12 +81,25 @@ final class StereoFIFO: @unchecked Sendable {
         }
         primed = true
         let on = active.load(ordering:.relaxed)
+        let requested = settings.load(ordering:.relaxed)
+        if eq != nil && previousEQ == nil && requested != applied {
+            previousEQ = eq
+            eq = VoiceEQ(rate:rate,settings:requested)
+            applied = requested
+            blend = 0
+        }
         let gain = duckGain(depth.load(ordering:.relaxed))
         for i in 0..<count {
             let offset = 2*((start+i)%capacity)
             if eq != nil {
                 let x = SIMD2(Double(data[offset]),Double(data[offset+1]))
                 var y = eq!.apply(x)
+                if previousEQ != nil {
+                    let old = previousEQ!.apply(x)
+                    blend = min(1,blend + 1/(rate*0.03))
+                    y = old + (y-old)*blend
+                    if blend == 1 { previousEQ = nil }
+                }
                 if let mix = envelope?.next(on) {
                     y = x + (y * gain - x) * mix
                     if mix == 1 {
@@ -198,5 +217,8 @@ func testLiveLevels() {
     assert(before.x > 0.17 && before.x == before.y)
     let during = render(true,blocks:4)
     assert(during.x == before.x && during.y > 0 && during.y < before.x/8)
+    fifo.settings.store(0,ordering:.relaxed)
+    let flat = render(true,blocks:2)
+    assert(abs(flat.y/flat.x - Float(duckGain(12))) < 0.001)
     assert(render(false,blocks:34) == before)
 }

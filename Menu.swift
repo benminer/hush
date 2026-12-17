@@ -109,6 +109,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
                 relayAttempted = false
                 return
             }
+            relay.settings.store(prefs.integer(forKey:"voiceCuts"),ordering:.relaxed)
             relay.depth.store(prefs.integer(forKey:"depth"),ordering:.relaxed)
             relay.keepConnected.store(keep,ordering:.relaxed)
             if relay.running.load(ordering:.relaxed) {
@@ -121,6 +122,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
         guard let app, (on || (keep && !relayBlocked)), Date() >= relayRetry, !relayAttempted else { return }
         relayAttempted = true
         let session = PlaybackSession(app:app)
+        session.settings.store(prefs.integer(forKey:"voiceCuts"),ordering:.relaxed)
         session.depth.store(prefs.integer(forKey:"depth"),ordering:.relaxed)
         session.active.store(on,ordering:.relaxed)
         session.keepConnected.store(keep,ordering:.relaxed)
@@ -160,7 +162,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             if prefs.string(forKey:"source") == nil { prefs.set("Auto",forKey:"source") }
             if prefs.object(forKey:"nativeMusic") == nil { prefs.set(true,forKey:"nativeMusic") }
         }
-        prefs.register(defaults: ["keepSpotify":true,"depth":12,"smartPause":true,"seconds":60,"enabled":true,"mode":"Hybrid","Willow Voice":true,"Wispr Flow":true,"Hybrid":8,"Volume":5])
+        prefs.register(defaults: ["voiceCuts":VoiceEQ.standard,"keepSpotify":true,"depth":12,"smartPause":true,"seconds":60,"enabled":true,"mode":"Hybrid","Willow Voice":true,"Wispr Flow":true,"Hybrid":8,"Volume":5])
         item.button?.image = NSImage(systemSymbolName:"waveform", accessibilityDescription:"Hush")
         item.button?.target = self
         item.button?.action = #selector(toggle)
@@ -267,6 +269,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
 
 struct Panel: View {
     @ObservedObject var c: Controller
+    @AppStorage("voiceCuts") var cuts = VoiceEQ.standard
     @AppStorage("depth") var depth = 12
     @AppStorage("nativeMusic") var nativeMusic = false
     @AppStorage("keepMusic") var keepMusic = false
@@ -403,6 +406,48 @@ struct Panel: View {
                 .font(engraving).fixedSize(horizontal:false,vertical:true)
         }
     }
+    var voiceEditor: some View {
+        VStack(alignment:.leading,spacing:9) {
+            HStack {
+                Text("VOICE EQ").font(engraving)
+                Spacer()
+                Button(c.preview ? "Stop" : "Preview 15s") {
+                    c.until = Date().addingTimeInterval(15)
+                    c.preview.toggle()
+                }.disabled(!enabled || c.bypass || (c.active && !c.preview))
+            }
+            Text("Cut the music around your voice. Your microphone stays unchanged.")
+                .font(.caption).fixedSize(horizontal:false,vertical:true)
+            Canvas { context, size in
+                let eq = VoiceEQ(rate:48000,settings:cuts)
+                var curve = Path()
+                for i in 0...160 {
+                    let f = Double(i)/160
+                    let db = eq.response(hz:100*pow(100,f),rate:48000)
+                    let point = CGPoint(x:size.width*f,y:4-db*(size.height-8)/30)
+                    if i == 0 { curve.move(to:point) } else { curve.addLine(to:point) }
+                }
+                context.stroke(curve,with:.color(orange),lineWidth:2)
+            }.frame(height:68).background(ink).accessibilityHidden(true)
+            HStack {
+                Button("Flat") { cuts = 0 }
+                Button("Light") { cuts = 0x030503 }
+                Button("Default") { cuts = VoiceEQ.standard }
+                Button("Deep") { cuts = 0x08100A }
+            }.controlSize(.small)
+            ForEach(0..<3,id:\.self) { i in
+                let name = ["950 Hz","2.2 kHz","3.8 kHz"][i]
+                HStack {
+                    Text(name).frame(width:64,alignment:.leading)
+                    Slider(value:Binding(get:{ -Double(VoiceEQ.cut(cuts,i)) },set:{ db in
+                        cuts = (cuts & ~(255 << (8*i))) | (Int(-db) << (8*i))
+                    }),in:-18...0,step:1) { Text(name) }.labelsHidden()
+                    Text("\(-VoiceEQ.cut(cuts,i)) dB").frame(width:56,alignment:.trailing)
+                }.font(.system(size:12,design:.monospaced))
+            }
+            Divider()
+        }
+    }
     var settingsView: some View {
         VStack(alignment:.leading,spacing:14) {
             if let output = c.output {
@@ -423,6 +468,7 @@ struct Panel: View {
                 Toggle("Native EQ",isOn:$nativeMusic).disabled(c.active)
             }
             if native {
+                voiceEditor
                 Label("Voice EQ and −\(depth) dB ducking",systemImage:"waveform")
                 if source == "Auto" || source == "Chrome" {
                     Text("Applies to all playing Chrome tabs.").font(.caption).foregroundStyle(.secondary)
