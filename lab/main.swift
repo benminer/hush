@@ -3,6 +3,7 @@ import CoreAudio
 if CommandLine.arguments.contains("--test") {
     testRoute()
     testFIFO()
+    testDepth()
     testMonitorPair()
     testDynamics()
     testVoiceEQ()

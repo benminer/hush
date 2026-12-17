@@ -18,6 +18,7 @@ struct HushApp: App {
             testDuck()
             testDynamics()
             testFIFO()
+            testDepth()
             testMonitorPair()
             testVoiceEQ()
             try! checkPause()
@@ -39,6 +40,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var preview = false
     @Published var login = SMAppService.mainApp.status == .enabled
     @Published var message = ""
+    @Published var settings = false
     @Published var expanded = false
     @Published var bands = [0,0,0,-2,-5,-9,-12,-9,-3,0]
     @Published var trusted = AXIsProcessTrusted()
@@ -69,6 +71,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
                 relayAttempted = false
                 return
             }
+            relay.depth.store(prefs.integer(forKey:"depth"),ordering:.relaxed)
             relay.keepConnected.store(keep,ordering:.relaxed)
             if relay.running.load(ordering:.relaxed) {
                 let state = on ? "Processing \(relay.app)" : keep ? "\(relay.app) connected" : "Fading back in…"
@@ -80,6 +83,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
         guard let app, (on || (keep && !relayBlocked)), Date() >= relayRetry, !relayAttempted else { return }
         relayAttempted = true
         let session = PlaybackSession(app:app)
+        session.depth.store(prefs.integer(forKey:"depth"),ordering:.relaxed)
         session.active.store(on,ordering:.relaxed)
         session.keepConnected.store(keep,ordering:.relaxed)
         relay = session
@@ -110,7 +114,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     var retry = Date.distantPast
     @Published var active = false
     func applicationDidFinishLaunching(_ notification: Notification) {
-        prefs.register(defaults: ["smartPause":true,"seconds":60,"enabled":true,"mode":"Hybrid","Willow Voice":true,"Wispr Flow":true,"Hybrid":8,"Volume":5])
+        prefs.register(defaults: ["depth":12,"smartPause":true,"seconds":60,"enabled":true,"mode":"Hybrid","Willow Voice":true,"Wispr Flow":true,"Hybrid":8,"Volume":5])
         item.button?.image = NSImage(systemSymbolName:"waveform", accessibilityDescription:"Hush")
         item.button?.target = self
         item.button?.action = #selector(toggle)
@@ -175,6 +179,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
 
 struct Panel: View {
     @ObservedObject var c: Controller
+    @AppStorage("depth") var depth = 12
     @AppStorage("nativeMusic") var nativeMusic = false
     @AppStorage("keepMusic") var keepMusic = false
     @AppStorage("keepChrome") var keepChrome = false
@@ -188,15 +193,14 @@ struct Panel: View {
     @AppStorage("Willow Voice") var willow = true
     @AppStorage("Wispr Flow") var wispr = true
     let labels = ["32","64","125","250","500","1k","2k","4k","8k","16k"]
+    var native: Bool { source == "Chrome" || nativeMusic }
     var body: some View {
-        VStack(alignment:.leading,spacing:13) {
+        VStack(alignment:.leading,spacing:11) {
             HStack {
-                Image(systemName:"waveform").font(.title).foregroundStyle(.teal)
-                VStack(alignment:.leading) {
-                    Text("Hush").font(.title2.bold())
-                    Text(c.status).font(.callout).foregroundStyle(.secondary)
-                }
+                Text("HUSH").font(.system(size:43,weight:.black)).tracking(-3)
                 Spacer()
+                Text(!enabled ? "OFF" : c.preview ? "PREVIEW" : c.active ? "● DICTATING" : "STANDBY")
+                    .font(engraving).foregroundStyle(orange).padding(8).background(ink)
                 Toggle("Enabled",isOn:$enabled).labelsHidden().toggleStyle(.switch)
             }
             if let saved = c.recovery, saved.count == 2 {
@@ -212,15 +216,69 @@ struct Panel: View {
                 }
             }
             Divider()
-            Picker("Source",selection:$source) {
+            if c.settings {
+                ScrollView { settingsView.padding(.trailing,8) }.frame(height:364)
+            } else {
+                front
+            }
+            if !c.message.isEmpty || !c.warning.isEmpty {
+                Text(c.warning.isEmpty ? c.message : c.warning).font(.caption).fixedSize(horizontal:false,vertical:true)
+            }
+            HStack(spacing:10) {
+                if c.settings {
+                    Button("Done") { c.settings = false }.buttonStyle(Keycap(primary:true))
+                    Button("Quit Hush") { NSApp.terminate(nil) }.keyboardShortcut("q").buttonStyle(Keycap())
+                } else {
+                    Button {
+                        c.until = Date().addingTimeInterval(5)
+                        c.preview.toggle()
+                    } label: { Label(c.preview ? "Stop preview" : "Preview 5s",systemImage:c.preview ? "stop.fill":"play.fill") }
+                    .buttonStyle(Keycap(primary:true)).disabled(!enabled || c.recovery != nil)
+                    Button("Settings") { c.settings = true }.buttonStyle(Keycap())
+                }
+            }
+        }.padding(17).frame(width:366).foregroundStyle(ink).background(paper).tint(orange)
+        .environment(\.colorScheme,.light).onAppear {
+            if let saved = prefs.array(forKey:"bands") as? [Int], saved.count == 10 { c.bands = saved }
+        }
+    }
+    var front: some View {
+        VStack(alignment:.leading,spacing:10) {
+            let level = mode == "Hybrid" ? $hybrid : $volume
+            Display(value:native ? depth : mode == "EQ" ? 100 : level.wrappedValue,
+                    native:native,eq:native || mode != "Volume")
+            if native {
+                HStack {
+                    Text("0")
+                    Slider(value:Binding(get:{ Double(depth) },set:{ depth = Int($0) }),in:0...24,step:1) { Text("Ducking depth in decibels") }
+                        .labelsHidden().disabled(c.active)
+                    Text("−24")
+                }.font(engraving)
+            }
+            Rectangle().frame(height:2)
+            if source == "Apple Music" && smartPause {
+                PauseStrip(seconds:seconds,start:c.pause.start,paused:c.pause.track != nil)
+                Rectangle().frame(height:2)
+            }
+            HStack {
+                Text("PLAYBACK").font(engraving)
+                Spacer()
+                Picker("Playback",selection:$source) {
                 Text("Apple Music").tag("Apple Music")
                 Text("Chrome").tag("Chrome")
-            }.pickerStyle(.segmented).disabled(c.active)
+                }.labelsHidden().pickerStyle(.menu).tint(ink).disabled(c.active)
+            }
+            Text(c.active ? c.status : native && enabled ? c.relayStatus : c.status)
+                .font(engraving).fixedSize(horizontal:false,vertical:true)
+        }
+    }
+    var settingsView: some View {
+        VStack(alignment:.leading,spacing:14) {
             if source == "Apple Music" {
                 Toggle("Native EQ",isOn:$nativeMusic).disabled(c.active)
             }
             if source == "Chrome" || nativeMusic {
-                Label("Voice EQ and −12 dB ducking",systemImage:"waveform")
+                Label("Voice EQ and −\(depth) dB ducking",systemImage:"waveform")
                 if source == "Chrome" {
                     Text("Applies to all playing Chrome tabs.").font(.caption).foregroundStyle(.secondary)
                     Toggle("Keep Chrome connected",isOn:$keepChrome)
@@ -289,19 +347,6 @@ struct Panel: View {
                 } catch { c.message = "Check Login Items in System Settings." }
                 c.login = SMAppService.mainApp.status == .enabled
             }
-            if !c.message.isEmpty || !c.warning.isEmpty {
-                Text(c.warning.isEmpty ? c.message : c.warning).font(.caption).fixedSize(horizontal:false,vertical:true)
-            }
-            Divider()
-            HStack {
-                Button { c.until = Date().addingTimeInterval(5); c.preview.toggle() } label: {
-                    Label(c.preview ? "Stop preview" : "Preview 5s",systemImage:c.preview ? "stop.fill":"play.fill")
-                }.buttonStyle(.borderedProminent).disabled(!enabled || c.recovery != nil)
-                Spacer()
-                Button("Quit Hush") { NSApp.terminate(nil) }.keyboardShortcut("q")
-            }
-        }.padding(18).frame(width:336).tint(.teal).onAppear {
-            if let saved = prefs.array(forKey:"bands") as? [Int], saved.count == 10 { c.bands = saved }
         }
     }
     func dismissRecovery() { prefs.removeObject(forKey:"restore"); c.recovery = nil }

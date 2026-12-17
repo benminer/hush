@@ -10,6 +10,7 @@ final class PlaybackSession: Sendable {
     let app: String
     init(app: String) { self.app = app }
 
+    let depth = Atomic<Int>(12)
     let keepConnected = Atomic<Bool>(false)
     let running = Atomic<Bool>(false)
     let active = Atomic<Bool>(true)
@@ -28,6 +29,7 @@ final class PlaybackSession: Sendable {
             let on = active.load(ordering:.relaxed)
             if on && !previous { sessions += 1 }
             previous = on
+            fifo.depth.store(depth.load(ordering:.relaxed),ordering:.relaxed)
             fifo.active.store(on,ordering:.relaxed)
             if on || keepConnected.load(ordering:.relaxed) { release = nil }
             else if let end = release {

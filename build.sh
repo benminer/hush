@@ -3,7 +3,7 @@ set -eu
 cd "${0:A:h}"
 mkdir -p Hush.app/Contents/MacOS
 cp Info.plist Hush.app/Contents/
-swiftc -D MENU Inputs.swift PlaybackSession.swift Relay.swift lab/Route.swift lab/Playback.swift lab/Dynamics.swift lab/VoiceEQ.swift SmartPause.swift Duck.swift EQ.swift Menu.swift -o Hush.app/Contents/MacOS/Hush
+swiftc -D MENU Inputs.swift PlaybackSession.swift Relay.swift lab/Route.swift lab/Playback.swift lab/Dynamics.swift lab/VoiceEQ.swift SmartPause.swift Duck.swift EQ.swift HardCut.swift Menu.swift -o Hush.app/Contents/MacOS/Hush
 codesign --force --sign - Hush.app
 codesign --verify --strict Hush.app
 Hush.app/Contents/MacOS/Hush --test

@@ -10,6 +10,7 @@ final class StereoFIFO: @unchecked Sendable {
     var rendered: Int { consumed.load(ordering:.acquiring) }
     let underruns = Atomic<Int>(0)
     private var primed = false
+    let depth = Atomic<Int>(12)
     let active = Atomic<Bool>(false)
     private var envelope: Envelope?
     private var eq: VoiceEQ?
@@ -68,14 +69,14 @@ final class StereoFIFO: @unchecked Sendable {
         }
         primed = true
         let on = active.load(ordering:.relaxed)
+        let gain = duckGain(depth.load(ordering:.relaxed))
         for i in 0..<count {
             let offset = 2*((start+i)%capacity)
             if eq != nil {
                 let x = SIMD2(Double(data[offset]),Double(data[offset+1]))
                 var y = eq!.apply(x)
                 if let mix = envelope?.next(on) {
-                    // Crossfade to filtered audio at quarter amplitude (about -12 dB).
-                    y = x + (y * 0.25 - x) * mix
+                    y = x + (y * gain - x) * mix
                     if mix == 1 {
                         fullDry += x.x*x.x + x.y*x.y
                         fullWet += y.x*y.x + y.y*y.y
@@ -147,4 +148,14 @@ func testMonitorPair() {
     var l: [Float] = [0,0], r = l
     fifo.pull(&l,&r,2)
     assert(l == [1,2] && r == [-1,-2])
+}
+
+func duckGain(_ depth: Int) -> Double {
+    pow(10.0, -Double(min(24,max(0,depth)))/20)
+}
+
+func testDepth() {
+    assert(duckGain(-1) == 1)
+    assert(abs(duckGain(12) - 0.251189) < 0.000001)
+    assert(duckGain(25) == duckGain(24))
 }
