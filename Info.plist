@@ -5,10 +5,10 @@
 <key>CFBundleName</key><string>Hush</string>
 <key>CFBundleExecutable</key><string>Hush</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>9</string>
-<key>CFBundleShortVersionString</key><string>1.6</string>
+<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>1.7</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>LSUIElement</key><true/>
-<key>NSAudioCaptureUsageDescription</key><string>Hush processes Apple Music or Chrome playback during dictation, preview, or while the selected source is kept connected. No audio is saved.</string>
-<key>NSAppleEventsUsageDescription</key><string>Hush adjusts Music volume and the Hush Voice preset during dictation, then restores playback settings.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Hush processes Apple Music, Spotify or Chrome playback during dictation, preview, or while the selected source is kept connected. No audio is saved.</string>
+<key>NSAppleEventsUsageDescription</key><string>Hush pauses and resumes Spotify or Music for long dictations. Hush adjusts Music volume and the Hush Voice preset during dictation, then restores playback settings.</string>
 </dict></plist>

@@ -1,8 +1,8 @@
 # Hush
 
-A Swift menu bar app that turns down Apple Music or Chrome while you dictate with Willow Voice or Wispr Flow. Keep listening through speakers without feeding as many lyrics into your transcript.
+A Swift menu bar app that turns down Apple Music, Spotify or Chrome while you dictate with Willow Voice or Wispr Flow. Keep listening through speakers without feeding as many lyrics into your transcript.
 
-Hush watches Core Audio input activity, so it works with hold-to-talk and locked dictation. Native EQ and Chrome mode process playback in memory. Hush doesn't save audio, capture keystrokes, or change your system volume.
+Hush watches Core Audio input activity, so it works with hold-to-talk and locked dictation. Native EQ processes playback in memory. Hush doesn't save audio, capture keystrokes, or change your system volume.
 
 **[Download Hush for Mac](https://github.com/benminer/hush/releases/latest/download/Hush.dmg)** · [All releases and checksums](https://github.com/benminer/hush/releases)
 
@@ -12,9 +12,9 @@ Apple silicon · macOS 15 or later. Open the DMG and drag Hush to Applications. 
 
 ### First launch
 
-Choose Willow Voice, Wispr Flow or both and finish setup. Play a song, then select **Preview 5s**. Allow system audio access for native processing. Apple Music Smart Pause uses Automation permission.
+Choose Willow Voice, Wispr Flow or both and finish setup. Play a song, then select **Preview 5s**. Allow system audio access for native processing. Smart Pause for Apple Music and Spotify uses Automation permission.
 
-**Auto** follows one active source at a time using Core Audio output activity. If both are active, Hush keeps its current choice and prefers Apple Music on an initial tie. Chrome includes browser calls and all playing tabs. Pick a specific source to override Auto. Smart Pause only applies to Music. Existing installations retain their previous playback choice.
+**Auto** follows one active source at a time using Core Audio output activity. If multiple apps play, Hush stays with the current player. Initial priority is Apple Music, Spotify, then Chrome. Chrome includes browser calls and all playing tabs. Pick a specific source to override Auto. Existing installations retain their previous playback choice.
 
 **Settings → Check for Updates** contacts GitHub only when you click it. If a newer release is available, follow the link to download it. Hush never installs updates automatically.
 
@@ -22,7 +22,7 @@ Choose Willow Voice, Wispr Flow or both and finish setup. Play a song, then sele
 
 <p><img src="concepts/setup.png" width="280" alt="First launch setup"> <img src="concepts/live-tape.png" width="280" alt="Tape Feed comparing input and ducked output during simulated dictation"> <img src="concepts/settings.png" width="280" alt="Native EQ, persistent Music connection and Smart Pause settings"></p>
 
-The Hard Cut panel shows the selected ducking depth and Smart Pause countdown. Tape Feed shows the same recent stereo levels before processing (gray IN) and after EQ and ducking (orange OUT). It freezes during Smart Pause. Live levels require the native relay. Enable Keep Music connected or Keep Chrome connected to see levels between dictations. The display stores only a short history of RMS levels in memory. Adjust native ducking from 0 to 24 dB while idle. At 0 dB the vocal EQ still applies. Open **Settings** for playback options, dictation apps, Smart Pause, login and quit.
+The Hard Cut panel shows the selected ducking depth and Smart Pause countdown. Tape Feed shows the same recent stereo levels before processing (gray IN) and after EQ and ducking (orange OUT). It freezes during Smart Pause. Live levels require the native relay. Enable the selected player’s Keep Connected setting to see levels between dictations. The display stores only a short history of RMS levels in memory. Adjust native ducking from 0 to 24 dB while idle. At 0 dB the vocal EQ still applies. Open **Settings** for playback options, dictation apps, Smart Pause, login and quit.
 
 ## Build and run
 
@@ -36,6 +36,10 @@ open Hush.app
 ```
 
 The script compiles the app, signs it locally, verifies the signature, and runs self-checks. For a permanent install, quit Hush and move Hush.app to Applications before enabling launch at login. Rebuilds may require granting permissions again.
+
+## Spotify desktop
+
+Play a track on this Mac and choose **Spotify** or **Auto**. **Keep Spotify connected** defaults to on to reduce clicks during transitions. You can turn it off in Settings. Smart Pause uses Spotify automation and resumes only if the same track is still paused. The native relay handles the fade. Spotify Connect playback on a remote speaker is outside the local audio path.
 
 ## Try the original Apple Music controls
 

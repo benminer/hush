@@ -153,7 +153,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             if prefs.string(forKey:"source") == nil { prefs.set("Auto",forKey:"source") }
             if prefs.object(forKey:"nativeMusic") == nil { prefs.set(true,forKey:"nativeMusic") }
         }
-        prefs.register(defaults: ["depth":12,"smartPause":true,"seconds":60,"enabled":true,"mode":"Hybrid","Willow Voice":true,"Wispr Flow":true,"Hybrid":8,"Volume":5])
+        prefs.register(defaults: ["keepSpotify":true,"depth":12,"smartPause":true,"seconds":60,"enabled":true,"mode":"Hybrid","Willow Voice":true,"Wispr Flow":true,"Hybrid":8,"Volume":5])
         item.button?.image = NSImage(systemSymbolName:"waveform", accessibilityDescription:"Hush")
         item.button?.target = self
         item.button?.action = #selector(toggle)
@@ -241,7 +241,7 @@ struct Panel: View {
     @AppStorage("depth") var depth = 12
     @AppStorage("nativeMusic") var nativeMusic = false
     @AppStorage("keepMusic") var keepMusic = false
-    @AppStorage("keepSpotify") var keepSpotify = false
+    @AppStorage("keepSpotify") var keepSpotify = true
     @AppStorage("keepChrome") var keepChrome = false
     @AppStorage("source") var source = "Apple Music"
     @AppStorage("enabled") var enabled = true
