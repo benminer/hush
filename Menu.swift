@@ -28,6 +28,8 @@ struct HushApp: App {
             testVoiceEQ()
             try! checkPause()
             try! checkSpotifyPause()
+            assert(label("/Apps/Renamed.app/Contents/MacOS/Willow",bundleID:willowID) == "Willow Voice")
+            assert(label("",bundleID:willowID + ".other") == nil)
             assert(label("/Applications/Willow Voice.app/Contents/MacOS/Willow") == "Willow Voice")
             assert(label("/Applications/Wispr Flow.app/Contents/Helper") == "Wispr Flow")
             assert(label("/Applications/Music.app/Contents/Music") == nil)
@@ -41,6 +43,7 @@ struct HushApp: App {
 final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let panel = NSPopover()
+    @Published var willowState = "Checking…"
     @Published var status = "Listening for dictation"
     @Published var warning = ""
     @Published var preview = false
@@ -204,7 +207,16 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             }
             let enabled = prefs.bool(forKey:"enabled") && !bypass
             let mode = prefs.string(forKey:"mode") ?? "Hybrid"
-            let inputs = enabled ? try snapshot().filter { prefs.bool(forKey:$0) && ["Willow Voice","Wispr Flow"].contains($0) } : []
+            let observed = enabled || (visible && (settings || setup)) ? try snapshot() : []
+            let inputs = enabled ? observed.filter { prefs.bool(forKey:$0) && ["Willow Voice","Wispr Flow"].contains($0) } : []
+            if visible && (settings || setup) {
+                let state: String
+                if observed.contains("Willow Voice") { state = "Mic active" }
+                else if !NSRunningApplication.runningApplications(withBundleIdentifier:willowID).isEmpty { state = "Running" }
+                else if NSWorkspace.shared.urlForApplication(withBundleIdentifier:willowID) != nil { state = "Installed" }
+                else { state = "Not detected" }
+                if willowState != state { willowState = state }
+            }
             if preview && (!enabled || Date() >= until) { preview = false }
             let on = preview || !inputs.isEmpty
             if refreshIcon || on != active || wasBypassed != bypass {
@@ -324,6 +336,16 @@ struct Panel: View {
             if let saved = prefs.array(forKey:"bands") as? [Int], saved.count == 10 { c.bands = saved }
         }
     }
+    var dictationApps: some View {
+        HStack(alignment:.top) {
+            VStack(alignment:.leading,spacing:3) {
+                Toggle("Willow Voice",isOn:$willow)
+                Text(c.willowState).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Toggle("Wispr Flow",isOn:$wispr)
+        }
+    }
     var onboarding: some View {
         VStack(alignment:.leading,spacing:15) {
             HStack(spacing:12) {
@@ -331,7 +353,7 @@ struct Panel: View {
                 Text("Keep the music.\nLose the lyrics.").font(.system(size:22,weight:.black)).fixedSize(horizontal:false,vertical:true)
             }
             Text("01   CHOOSE DICTATION APPS").font(engraving)
-            HStack { Toggle("Willow Voice",isOn:$willow); Spacer(); Toggle("Wispr Flow",isOn:$wispr) }
+            dictationApps
             Text("02   SELECT PLAYBACK").font(engraving)
             sourcePicker
             Text("Auto follows Apple Music, Spotify or Chrome. Chrome includes all playing tabs, even calls.").fixedSize(horizontal:false,vertical:true)
@@ -454,7 +476,7 @@ struct Panel: View {
                 }
             }
             Divider()
-            HStack { Toggle("Willow Voice",isOn:$willow); Spacer(); Toggle("Wispr Flow",isOn:$wispr) }
+            dictationApps
             if source != "Chrome" {
                 HStack {
                     Toggle("Smart Pause",isOn:$smartPause)

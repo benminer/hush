@@ -1,7 +1,12 @@
 import Foundation
 import CoreAudio
 
-func label(_ path: String) -> String? {
+import AppKit
+
+let willowID = "com.seewillow.WillowMac"
+
+func label(_ path: String, bundleID: String? = nil) -> String? {
+    if bundleID == willowID { return "Willow Voice" }
     for app in ["Willow Voice", "Wispr Flow"] where path.contains("/\(app).app/") {
         return app
     }
@@ -33,7 +38,8 @@ func snapshot() throws -> Set<String> {
               let pid = try read(id, kAudioProcessPropertyPID).first else { continue }
         var path = [CChar](repeating: 0, count: 4096)
         let n = proc_pidpath(Int32(bitPattern: pid), &path, UInt32(path.count))
-        let name = n > 0 ? label(String(cString: path)) : nil
+        let name = label(n > 0 ? String(cString:path) : "") ??
+            label("",bundleID:NSRunningApplication(processIdentifier:Int32(bitPattern:pid))?.bundleIdentifier)
         active.insert(name ?? "Other input (PID \(pid))")
     }
     return active
