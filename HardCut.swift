@@ -21,7 +21,9 @@ struct Display: View {
     let value: Int
     let native: Bool
     let eq: Bool
-    let moving: Bool
+    let tape: TapeFeed?
+    let frozen: [SIMD2<Float>]?
+    let visible: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
         VStack(spacing:0) {
@@ -38,32 +40,48 @@ struct Display: View {
                 Spacer()
                 Text(native ? "dB" : "/ 100").font(.system(size:30,weight:.black))
             }.foregroundStyle(orange)
-            if moving && !reduced {
-                TimelineView(.animation(minimumInterval:1.0/24)) { frame in
-                    waveform(phase:frame.date.timeIntervalSinceReferenceDate * 16)
+            if let frozen {
+                waveform(frozen)
+            } else if native, visible, let tape {
+                TimelineView(.periodic(from:.now,by:reduced ? 1 : 1.0/24)) { _ in
+                    waveform(tape.snapshot())
                 }
             } else {
-                waveform(phase:0)
+                waveform([])
+            }
+            if native {
+                HStack {
+                    Text("IN").foregroundStyle(paper)
+                    Spacer()
+                    if frozen != nil { Text("PAUSED").foregroundStyle(paper) }
+                    Spacer()
+                    Text("OUT").foregroundStyle(orange)
+                }.font(engraving)
             }
         }.padding(13).background(ink).clipShape(RoundedRectangle(cornerRadius:3))
     }
-    private func waveform(phase: Double) -> some View {
+    private func waveform(_ levels: [SIMD2<Float>]) -> some View {
         Canvas { context,size in
-            let step = size.width / 100
-            let gain = native ? pow(10,Double(-value)/20) : Double(value)/100
-            for i in 0..<100 {
-                let t = Double(i) + phase
-                let shape = abs(sin(t*0.152)*cos(t*1.72))
-                let scale = i < 47 ? 1.0 : sqrt(gain)
-                let h = 2 + (size.height-2)*pow(shape,0.65)*scale
-                let bar = CGRect(x:Double(i)*step,y:(size.height-h)/2,width:step*0.63,height:h)
-                context.fill(Path(bar),with:.color(i < 47 ? paper.opacity(0.65) : orange))
+            let n = TapeFeed.width
+            let step = size.width / Double(n*2)
+            for i in 0..<(2*n) {
+                let pair = levels.isEmpty ? SIMD2<Float>.zero : levels[i % n]
+                let rms = Double(i < n ? pair.x : pair.y)
+                let h = 2 + (size.height-2)*min(1,sqrt(rms*2))
+                let bar = CGRect(x:(Double(i)+0.2)*step,y:(size.height-h)/2,width:step*0.63,height:h)
+                context.fill(Path(bar),with:.color(i < n ? paper.opacity(0.65) : orange))
             }
             var marker = Path()
-            marker.move(to:CGPoint(x:47*step,y:0))
-            marker.addLine(to:CGPoint(x:47*step,y:size.height))
+            marker.move(to:CGPoint(x:size.width/2,y:0))
+            marker.addLine(to:CGPoint(x:size.width/2,y:size.height))
             context.stroke(marker,with:.color(.white),style:StrokeStyle(lineWidth:1,dash:[3,3]))
         }.frame(height:74).accessibilityHidden(true)
+            .overlay {
+                if levels.isEmpty {
+                    Text(native ? "WAITING FOR AUDIO" : "LEGACY MODE").font(engraving)
+                        .foregroundStyle(paper).padding(6).background(ink)
+                }
+            }
     }
 }
 

@@ -85,7 +85,7 @@ func measure(_ ids: [AudioObjectID], session: PlaybackSession? = nil) throws -> 
     }
     guard !isolated || (format.mChannelsPerFrame >= 2 && format.mBytesPerFrame == 4 * format.mChannelsPerFrame) else { return "Expected stereo Float32 tap" }
     guard !voice || (route != nil && format.mSampleRate > 7600) else { return "Voice EQ requires --relay and a compatible sample rate" }
-    let fifo = isolated ? StereoFIFO(eq:voice ? VoiceEQ(rate:format.mSampleRate) : nil, envelope:dynamic ? Envelope(rate:format.mSampleRate) : nil) : nil
+    let fifo = isolated ? StereoFIFO(eq:voice ? VoiceEQ(rate:format.mSampleRate) : nil, envelope:dynamic ? Envelope(rate:format.mSampleRate) : nil, tape:session?.tape, rate:format.mSampleRate) : nil
     let channels = format.mChannelsPerFrame
     let engine = try fifo.map { try playback($0,rate:format.mSampleRate) }
     defer { engine?.stop() }

@@ -15,6 +15,10 @@ final class StereoFIFO: @unchecked Sendable {
     private var envelope: Envelope?
     private var eq: VoiceEQ?
     private var fullDry = 0.0, fullWet = 0.0
+    private let tape: TapeFeed?
+    private let interval: Int
+    private var windowStart = 0
+    private var previousDry = 0.0, previousWet = 0.0
     private var dry = 0.0, wet = 0.0
     // Read only after the output engine stops.
     var gainReport: String {
@@ -25,7 +29,9 @@ final class StereoFIFO: @unchecked Sendable {
         return String(format:"RMS change %.2f dB",10*log10(wet/dry))
     }
 
-    init(_ capacity: Int = 8192, eq: VoiceEQ? = nil, envelope: Envelope? = nil) {
+    init(_ capacity: Int = 8192, eq: VoiceEQ? = nil, envelope: Envelope? = nil, tape: TapeFeed? = nil, rate: Double = 48000) {
+        self.tape = tape
+        interval = Int(rate/24)
         self.envelope = envelope
         self.eq = eq
         self.capacity = capacity
@@ -90,6 +96,15 @@ final class StereoFIFO: @unchecked Sendable {
             }
             left[i] = data[offset]
             right[i] = data[offset+1]
+        }
+        let frames = start + count - windowStart
+        if let tape, frames >= interval {
+            let samples = Double(2*frames)
+            tape.publish(input:Float(sqrt(max(0,dry-previousDry)/samples)),
+                         output:Float(sqrt(max(0,wet-previousWet)/samples)))
+            previousDry = dry
+            previousWet = wet
+            windowStart = start + count
         }
         consumed.store(start+count,ordering:.releasing)
     }
@@ -158,4 +173,26 @@ func testDepth() {
     assert(duckGain(-1) == 1)
     assert(abs(duckGain(12) - 0.251189) < 0.000001)
     assert(duckGain(25) == duckGain(24))
+}
+
+func testLiveLevels() {
+    let tape = TapeFeed()
+    let fifo = StereoFIFO(eq:VoiceEQ(rate:48000),envelope:Envelope(rate:48000),tape:tape)
+    var signal = (0..<4000).map { Float(0.25*sin(Double($0/2)*Double.pi/12)) }
+    var left = [Float](repeating:0,count:2000), right = left
+    func render(_ on: Bool, blocks: Int) -> SIMD2<Float> {
+        fifo.active.store(on,ordering:.relaxed)
+        for _ in 0..<blocks {
+            signal.withUnsafeMutableBytes { bytes in
+                assert(fifo.push(AudioBuffer(mNumberChannels:2,mDataByteSize:16000,mData:bytes.baseAddress)))
+            }
+            fifo.pull(&left,&right,2000)
+        }
+        return tape.snapshot().last!
+    }
+    let before = render(false,blocks:1)
+    assert(before.x > 0.17 && before.x == before.y)
+    let during = render(true,blocks:4)
+    assert(during.x == before.x && during.y > 0 && during.y < before.x/8)
+    assert(render(false,blocks:34) == before)
 }

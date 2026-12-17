@@ -7,6 +7,7 @@ final class PlaybackSession: Sendable {
         browser ? "Google Chrome" : native ? "Music" : nil
     }
 
+    let tape = TapeFeed()
     let app: String
     init(app: String) { self.app = app }
 
@@ -52,4 +53,39 @@ final class PlaybackSession: Sendable {
         }
         return sessions
     }
+}
+
+// The render thread publishes paired levels, never audio samples. Only the UI allocates snapshots.
+final class TapeFeed: Sendable {
+    private final class Slot: Sendable {
+        let pair = Atomic<UInt64>(0)
+    }
+    static let width = 50
+    private let slots = (0...width).map { _ in Slot() }
+    private let cursor = Atomic<Int>(0)
+
+    func publish(input: Float, output: Float) {
+        let index = cursor.load(ordering:.relaxed)
+        let bits = UInt64(input.bitPattern) << 32 | UInt64(output.bitPattern)
+        slots[index].pair.store(bits,ordering:.relaxed)
+        cursor.store((index+1) % slots.count,ordering:.releasing)
+    }
+
+    func snapshot() -> [SIMD2<Float>] {
+        let start = cursor.load(ordering:.acquiring)
+        return (1...Self.width).map { i in
+            let bits = slots[(start+i) % slots.count].pair.load(ordering:.relaxed)
+            return SIMD2(Float(bitPattern:UInt32(bits >> 32)),Float(bitPattern:UInt32(truncatingIfNeeded:bits)))
+        }
+    }
+}
+
+func testTape() {
+    let tape = TapeFeed()
+    assert(tape.snapshot().allSatisfy { $0 == .zero })
+    for i in 1...120 { tape.publish(input:Float(i),output:Float(i)/4) }
+    let frozen = tape.snapshot()
+    tape.publish(input:0,output:0)
+    assert(frozen.first == SIMD2(71,17.75) && frozen.last == SIMD2(120,30))
+    assert(tape.snapshot().last == .zero)
 }

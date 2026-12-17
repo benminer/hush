@@ -4,6 +4,8 @@ if CommandLine.arguments.contains("--test") {
     testRoute()
     testFIFO()
     testDepth()
+    testTape()
+    testLiveLevels()
     testMonitorPair()
     testDynamics()
     testVoiceEQ()

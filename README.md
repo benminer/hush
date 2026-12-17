@@ -4,9 +4,9 @@ A Swift menu bar app that turns down Apple Music or Chrome while you dictate wit
 
 Hush watches Core Audio input activity, so it works with hold-to-talk and locked dictation. Native EQ and Chrome mode process playback in memory. Hush doesn't save audio, capture keystrokes, or change your system volume.
 
-![Hard Cut panel showing a simulated dictation](concepts/hard-cut.png)
+![Hard Cut panel showing a simulated dictation](concepts/live-tape.png)
 
-The Hard Cut panel shows the selected ducking depth and Smart Pause countdown. The waveform scrolls while dictating with the panel open. It illustrates the setting, not live audio. Adjust native ducking from 0 to 24 dB while idle. At 0 dB the vocal EQ still applies. Open **Settings** for playback options, dictation apps, Smart Pause, login and quit.
+The Hard Cut panel shows the selected ducking depth and Smart Pause countdown. Tape Feed shows the same recent stereo levels before processing (gray IN) and after EQ and ducking (orange OUT). It freezes during Smart Pause. Live levels require the native relay. Enable Keep Music connected or Keep Chrome connected to see levels between dictations. The display stores only a short history of RMS levels in memory. Adjust native ducking from 0 to 24 dB while idle. At 0 dB the vocal EQ still applies. Open **Settings** for playback options, dictation apps, Smart Pause, login and quit.
 
 ## Build and run
 

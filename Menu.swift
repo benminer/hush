@@ -19,6 +19,8 @@ struct HushApp: App {
             testDynamics()
             testFIFO()
             testDepth()
+            testTape()
+            testLiveLevels()
             testMonitorPair()
             testVoiceEQ()
             try! checkPause()
@@ -48,7 +50,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var recovery = prefs.array(forKey: "restore") as? [Int]
     var until = Date.distantPast
     var busy = false
-    var relay: PlaybackSession?
+    @Published var frozen: [SIMD2<Float>]?
+    @Published var relay: PlaybackSession?
     var relayAttempted = false
     var relayRetry = Date.distantPast
     var relayBlocked = false
@@ -160,6 +163,9 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             let target = PlaybackSession.target(browser:browser,native:native)
             let timed = !browser && !inputs.isEmpty && prefs.bool(forKey:"smartPause")
             try pause.update(recording:timed, seconds:max(1,prefs.integer(forKey:"seconds")), now:ProcessInfo.processInfo.systemUptime)
+            if pause.track != nil {
+                if frozen == nil { frozen = relay?.tape.snapshot() }
+            } else if frozen != nil { frozen = nil }
             updateRelay(on, app:enabled && pause.track == nil ? target : nil)
             try updateMusic(active:on && target == nil,quitting:!enabled || browser,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
             var text = enabled ? "Listening for dictation" : "Paused"
@@ -248,7 +254,7 @@ struct Panel: View {
         VStack(alignment:.leading,spacing:10) {
             let level = mode == "Hybrid" ? $hybrid : $volume
             Display(value:native ? depth : mode == "EQ" ? 100 : level.wrappedValue,
-                    native:native,eq:native || mode != "Volume",moving:c.active && c.pause.track == nil && c.visible)
+                    native:native,eq:native || mode != "Volume",tape:c.relay?.tape, frozen:c.frozen, visible:c.visible)
             if native {
                 HStack {
                     Text("0")
