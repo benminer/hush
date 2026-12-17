@@ -37,7 +37,7 @@ open Hush.app
 
 The script compiles the app, signs it locally, verifies the signature, and runs self-checks. For a permanent install, quit Hush and move Hush.app to Applications before enabling launch at login. Rebuilds may require granting permissions again.
 
-## Output devices (main branch)
+## Output devices
 
 Open **Settings → Output Device** to set a rule for the current macOS default output. **Automatic** bypasses recognized headphones and otherwise allows ducking. **Always duck** and **Never duck** override detection for that device. Hush remembers the choice by Core Audio device ID across launches.
 
