@@ -2,7 +2,7 @@
 
 A Swift menu bar app that turns down Apple Music or Chrome while you dictate with Willow Voice or Wispr Flow. Keep listening through speakers without feeding as many lyrics into your transcript.
 
-Hush watches Core Audio input activity, so it works with hold-to-talk and locked dictation. Chrome mode processes playback in memory. Hush doesn't save audio, capture keystrokes, or change your system volume.
+Hush watches Core Audio input activity, so it works with hold-to-talk and locked dictation. Native EQ and Chrome mode process playback in memory. Hush doesn't save audio, capture keystrokes, or change your system volume.
 
 ## Build and run
 
@@ -27,6 +27,12 @@ The script compiles the app, signs it locally, verifies the signature, and runs 
 
 **Smart Pause** pauses the song after 60 seconds of continuous dictation by default. Change the threshold from 1 to 3,600 seconds or turn it off. When dictation ends, Hush checks that the same track is still paused and fades playback back in over 2.4 seconds. A quick manual play and pause between checks can go unnoticed.
 
+## Apple Music with Native EQ
+
+Select **Apple Music → Native EQ**, play a song, and click **Preview 5s**. Allow system audio recording if prompted. The same engine used for Chrome applies voice EQ and 12 dB of ducking. Music’s Equalizer window can stay closed, and Hush needs no Accessibility access for this mode. Leave Music’s own EQ off to avoid stacking filters.
+
+Enable **Keep Music connected** to keep playback in memory between dictations and reduce switching clicks. Wait for **Music connected**. The relay adds latency and can briefly interrupt playback on connection or disconnection. Smart Pause still uses Music automation to pause, resume and fade the volume back up. Turn Native EQ off for the original volume and EQ controls if a stream is silent or unsupported.
+
 ## Chrome playback (beta)
 
 Select **Chrome** in the waveform menu, start a song in Chrome, then click **Preview 5s**. Grant Hush system audio recording access if prompted and retry after granting permission. No separate lab or Music Equalizer window is needed. The source selection persists. Choose **Apple Music** to return to the original controls, including Smart Pause.
@@ -35,7 +41,7 @@ Chrome mode affects all audio from the Chrome processes playing when dictation s
 
 Enable **Keep Chrome connected** to reduce snaps at dictation boundaries. Wait for **Chrome connected** before speaking. Hush keeps processing Chrome playback in memory between dictations, including other tabs, and passes the original samples through when the effect is off. This adds buffering latency and can affect video sync. The initial connection and disconnection can still cause a brief gap. Disable this option to return to per-session capture.
 
-## Set up Apple Music EQ
+## Set up the original Apple Music EQ (Native EQ off)
 
 Music's Equalizer window must stay open for EQ controls. Volume mode works without this setup.
 

@@ -31,9 +31,9 @@ do {
     for _ in 0..<240 {
         let ids = try outputs(app)
         if !ids.isEmpty {
-            if CommandLine.arguments.contains("--session-test") && app == "Google Chrome" {
-                try report("Checking Chrome session for 36 seconds")
-                let session = ChromeSession()
+            if CommandLine.arguments.contains("--session-test") && ["Google Chrome","Music"].contains(app) {
+                try report("Checking playback session for 36 seconds")
+                let session = PlaybackSession(app:app)
                 session.keepConnected.store(true,ordering:.relaxed)
                 DispatchQueue.global().async {
                     while !session.running.load(ordering:.relaxed) { Thread.sleep(forTimeInterval:0.01) }

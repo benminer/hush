@@ -47,7 +47,7 @@ func aggregate(tapID: String, outputUID: String?) -> [String:Any] {
     return spec
 }
 
-func measure(_ ids: [AudioObjectID], session: ChromeSession? = nil) throws -> String {
+func measure(_ ids: [AudioObjectID], session: PlaybackSession? = nil) throws -> String {
     let follow = CommandLine.arguments.contains("--follow")
     let dynamic = session != nil || follow || CommandLine.arguments.contains("--preview")
     let voice = dynamic || CommandLine.arguments.contains("--voice-eq")

@@ -12,6 +12,9 @@ struct HushApp: App {
     @NSApplicationDelegateAdaptor(Controller.self) var controller
     static func runChecks() {
         if CommandLine.arguments.contains("--test") {
+            assert(PlaybackSession.target(browser:false,native:false) == nil)
+            assert(PlaybackSession.target(browser:false,native:true) == "Music")
+            assert(PlaybackSession.target(browser:true,native:true) == "Google Chrome")
             testDuck()
             testDynamics()
             testFIFO()
@@ -42,39 +45,51 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var recovery = prefs.array(forKey: "restore") as? [Int]
     var until = Date.distantPast
     var busy = false
-    var chrome: ChromeSession?
-    var chromeAttempted = false
-    var chromeRetry = Date.distantPast
-    var chromeBlocked = false
-    @Published var chromeStatus = "Ready"
+    var relay: PlaybackSession?
+    var relayAttempted = false
+    var relayRetry = Date.distantPast
+    var relayBlocked = false
+    var relayTarget: String?
+    @Published var relayStatus = "Ready"
 
-    func updateChrome(_ on: Bool, selected: Bool) {
-        let keep = selected && prefs.bool(forKey:"keepChrome")
-        if !on { chromeAttempted = false }
-        if !keep { chromeBlocked = false }
-        if let chrome {
-            chrome.keepConnected.store(keep,ordering:.relaxed)
-            if chrome.running.load(ordering:.relaxed) {
-                let state = on ? "Processing Chrome" : keep ? "Chrome connected" : "Fading back in…"
-                if chromeStatus != state { chromeStatus = state }
+    func updateRelay(_ on: Bool, app: String?) {
+        if relayTarget != app {
+            relayTarget = app
+            relayBlocked = false
+            relayAttempted = false
+            relayRetry = .distantPast
+            relayStatus = "Ready"
+        }
+        let keep = app != nil && prefs.bool(forKey:app == "Music" ? "keepMusic" : "keepChrome")
+        if !on { relayAttempted = false }
+        if !keep { relayBlocked = false }
+        if let relay {
+            guard relay.app == app else {
+                relay.cancelled.store(true,ordering:.relaxed)
+                relayAttempted = false
+                return
             }
-            chrome.active.store(on,ordering:.relaxed)
-            if !selected { chrome.cancelled.store(true,ordering:.relaxed) }
+            relay.keepConnected.store(keep,ordering:.relaxed)
+            if relay.running.load(ordering:.relaxed) {
+                let state = on ? "Processing \(relay.app)" : keep ? "\(relay.app) connected" : "Fading back in…"
+                if relayStatus != state { relayStatus = state }
+            }
+            relay.active.store(on,ordering:.relaxed)
             return
         }
-        guard selected, (on || (keep && !chromeBlocked)), Date() >= chromeRetry, !chromeAttempted else { return }
-        chromeAttempted = true
-        let session = ChromeSession()
+        guard let app, (on || (keep && !relayBlocked)), Date() >= relayRetry, !relayAttempted else { return }
+        relayAttempted = true
+        let session = PlaybackSession(app:app)
         session.active.store(on,ordering:.relaxed)
         session.keepConnected.store(keep,ordering:.relaxed)
-        chrome = session
-        if on { chromeStatus = "Connecting…" }
+        relay = session
+        if on { relayStatus = "Connecting…" }
         DispatchQueue.global(qos:.userInitiated).async {
             let result: String
             let waiting: Bool
             do {
-                let ids = try outputs("Google Chrome")
-                if ids.isEmpty { waiting = true; result = "Waiting for Chrome playback" }
+                let ids = try outputs(app)
+                if ids.isEmpty { waiting = true; result = "Waiting for \(app) playback" }
                 else {
                     let report = try measure(ids,session:session)
                     waiting = false
@@ -82,10 +97,11 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
                 }
             } catch { waiting = false; result = "Relay stopped. Check audio access and output." }
             DispatchQueue.main.async {
-                self.chromeBlocked = !waiting && result != "Ready"
-                self.chromeRetry = Date().addingTimeInterval(waiting ? 0.75 : 0)
-                self.chrome = nil
-                self.chromeStatus = result
+                self.relay = nil
+                guard self.relayTarget == app else { return }
+                self.relayBlocked = !waiting && result != "Ready"
+                self.relayRetry = Date().addingTimeInterval(waiting ? 0.75 : 0)
+                self.relayStatus = result
             }
         }
     }
@@ -111,7 +127,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
         panel.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
     }
     func applicationWillTerminate(_ note: Notification) {
-        chrome?.cancelled.store(true,ordering:.relaxed)
+        relay?.cancelled.store(true,ordering:.relaxed)
         try? pause.update(recording:false, seconds:60, now:0)
         try? updateMusic(active:false,quitting:true)
     }
@@ -134,19 +150,21 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
                 item.button?.image = NSImage(systemSymbolName:on ? "waveform.circle.fill" : "waveform",accessibilityDescription:"Hush")
             }
             let browser = prefs.string(forKey:"source") == "Chrome"
-            updateChrome(on, selected:enabled && browser)
+            let native = prefs.bool(forKey:"nativeMusic")
+            let target = PlaybackSession.target(browser:browser,native:native)
             let timed = !browser && !inputs.isEmpty && prefs.bool(forKey:"smartPause")
             try pause.update(recording:timed, seconds:max(1,prefs.integer(forKey:"seconds")), now:ProcessInfo.processInfo.systemUptime)
-            try updateMusic(active:on && !browser,quitting:!enabled || browser,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
+            updateRelay(on, app:enabled && pause.track == nil ? target : nil)
+            try updateMusic(active:on && target == nil,quitting:!enabled || browser,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
             var text = enabled ? "Listening for dictation" : "Paused"
             if on {
                 text = preview ? "Preview" : inputs.sorted().joined(separator:" + ")
-                text += browser ? " · Chrome" : pause.track != nil ? " · Music paused" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
+                text += browser ? " · Chrome" : pause.track != nil ? " · Music paused" : native ? " · Native EQ" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
             }
             if text != status { status = text }
             if !warning.isEmpty && !on { warning = "" }
         } catch {
-            updateChrome(false,selected:false)
+            updateRelay(false,app:nil)
             warning = "Check Music access in Privacy & Security → Automation, and check the Music slider."
             retry = Date().addingTimeInterval(2)
             try? pause.update(recording:false, seconds:60, now:0)
@@ -157,6 +175,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
 
 struct Panel: View {
     @ObservedObject var c: Controller
+    @AppStorage("nativeMusic") var nativeMusic = false
+    @AppStorage("keepMusic") var keepMusic = false
     @AppStorage("keepChrome") var keepChrome = false
     @AppStorage("source") var source = "Apple Music"
     @AppStorage("enabled") var enabled = true
@@ -196,12 +216,19 @@ struct Panel: View {
                 Text("Apple Music").tag("Apple Music")
                 Text("Chrome").tag("Chrome")
             }.pickerStyle(.segmented).disabled(c.active)
-            if source == "Chrome" {
+            if source == "Apple Music" {
+                Toggle("Native EQ",isOn:$nativeMusic).disabled(c.active)
+            }
+            if source == "Chrome" || nativeMusic {
                 Label("Voice EQ and −12 dB ducking",systemImage:"waveform")
-                Text("Applies to all playing Chrome tabs. Start playback before dictating.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                Toggle("Keep Chrome connected",isOn:$keepChrome)
-                Text("Keeps Chrome audio flowing through Hush between dictations to reduce clicks. No audio is saved.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                Text(c.chromeStatus).font(.callout)
+                if source == "Chrome" {
+                    Text("Applies to all playing Chrome tabs.").font(.caption).foregroundStyle(.secondary)
+                    Toggle("Keep Chrome connected",isOn:$keepChrome)
+                } else {
+                    Toggle("Keep Music connected",isOn:$keepMusic)
+                }
+                Text("Keeps playback flowing through Hush between dictations to reduce clicks. No audio is saved.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Text(c.relayStatus).font(.callout)
             } else {
                 Picker("Mode",selection:$mode) {
                     ForEach(["Volume","EQ","Hybrid"],id:\.self) { Text($0) }

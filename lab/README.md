@@ -70,4 +70,4 @@ For a default output whose first stream has more than two channels, relay mode u
 
 On a 10-output Universal Audio Thunderbolt interface, the generic stereo mixdown measured a −46 dBFS Chrome tone at −60 dBFS. The direct tap measured −46 dBFS at 44.1 kHz without gain compensation. One initial run produced silence. If that occurs, let the lab exit, check system audio permission and retry with playback already running. Do not raise monitor gain to compensate.
 
-Use `open HushMeter.app --args "Google Chrome" --session-test` with 40 seconds of uninterrupted playback to exercise the menu app's Chrome session loop, including a three-second gap between sessions on one tap and a hold beyond 30 seconds. Select Apple Music in the installed app before running this test.
+Use `open HushMeter.app --args "Google Chrome" --session-test` with 40 seconds of uninterrupted playback (replace "Google Chrome" with Music to test Apple Music) to exercise the menu app's Chrome session loop, including a three-second gap between sessions on one tap and a hold beyond 30 seconds. Select Apple Music in the installed app before running this test.
