@@ -1,0 +1,61 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>HUSH / Interface studies</title>
+<style>
+*{box-sizing:border-box}body{background:#202126;color:#f1eee6;margin:0;font:13px Menlo,monospace}main{max-width:1230px;margin:auto;padding:28px 24px}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{border-bottom:1px solid #65666a;padding-bottom:20px}h1{font:900 24px Helvetica;margin:0;letter-spacing:-1px}small{font:11px Menlo;letter-spacing:1px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,352px),1fr));gap:30px;margin:28px 0}article{max-width:390px;width:100%;margin:auto}h2{font: bold 14px Menlo;letter-spacing:1px;margin:0 0 22px}h2 span{color:#a6a6ae;margin-right:14px}.panel{height:534px;position:relative;box-shadow:0 15px 22px #0004}.panel:before{content:"";position:absolute;left:48%;top:-11px;border:6px solid transparent;border-bottom-color:var(--bg);border-top:0;border-width:0 10px 11px}button,select{font:inherit;color:inherit;background:transparent;border:1px solid;padding:7px 10px;cursor:pointer;border-radius:0}button:hover,select:hover{filter:brightness(1.2);outline:1px solid}button:focus-visible,input:focus-visible{outline:3px solid #66ceff}input{min-width:0;width:100%;flex:1;margin:0;cursor:pointer;accent-color:var(--accent)}svg{display:block;width:100%}footer{color:#c2c2c9;font:13px Helvetica;line-height:1.5}p{margin:0}.crt{--bg:#06140e;--accent:#86ffa2;background:var(--bg);color:var(--accent);border:1px solid #49845b;padding:18px;text-shadow:0 0 7px #68f89655}.crt:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(#0000 0 2px,#0002 2px 3px);pointer-events:none}.crt .row:first-child{background:var(--accent);color:#06140e;padding:5px 8px;font-weight:bold}.crt h3{font:bold 30px Menlo;letter-spacing:-2px;margin:21px 0 5px}.crt .scope{margin:19px 0 15px;border:1px solid #3e8051;padding:8px}.crt .row{line-height:22px}.crt hr{border:0;border-top:1px dashed #548b62;margin:15px 0}.crt .bottom{position:absolute;bottom:17px;left:18px;right:18px}.crt button{padding:5px 8px}.crt .row{white-space:nowrap}.crt output{min-width:64px;text-align:right}.crt .bar{margin-top:9px}.bar{height:10px;background:#81818145}.bar i{display:block;height:100%;background:currentColor;width:30%}
+.pc{--bg:#c4c4c4;--accent:#130a91;background:var(--bg);color:#15151c;font:14px Arial;padding:5px;border:2px outset #eee}.pc .title{background:#100b82;color:white;padding:6px;font-weight:bold}.pc .title b:last-child{color:#111;background:#ccc;border:2px outset white;padding:0 4px}.pc nav{padding:9px 6px}.pc .screen{margin:0 6px;background:#090c1b;color:#63fbff;padding:10px;border:3px inset #eee;font:12px Menlo}.pc .screen strong{color:#fff685;font:bold 24px Menlo}.pc fieldset{margin:13px 7px 0;border:2px groove #eee;padding:9px 12px 12px}.pc button,.pc select{background:#c9c9c9;border:2px outset #eee;box-shadow:1px 1px #333}.pc button:active{border-style:inset}.pc .controls{margin:14px 9px}.pc output{font:bold 14px Menlo;background:white;border:2px inset #eee;padding:3px;white-space:nowrap}.pc .bar{border:2px inset white;height:17px;margin-top:9px}.pc .bar i{background:repeating-linear-gradient(90deg,#141191 0 9px,transparent 9px 11px)}
+.rack{--bg:#e7e3d6;--accent:#ff541b;background:var(--bg);color:#151515;padding:16px;border-radius:4px}.rack .brand{font:1000 46px/1 Helvetica;letter-spacing:-4px}.rack .led{background:#181817;color:#ff782e;padding:9px;font:bold 12px Menlo}.rack .face{margin:12px 0 15px;padding:12px;color:#ff6729;background:#181817;border-radius:3px}.rack .big{font:900 76px/.95 Helvetica;letter-spacing:-6px}.rack .face small{color:#e4dac5}.rack .cut{font:bold 12px Menlo}.rack .timer{border-block:2px solid;padding:10px 0;margin:13px 0}.rack .timer strong{font:900 32px Helvetica;letter-spacing:-2px}.rack .bar{background:#c7c3b6}.rack .bar i{background:repeating-linear-gradient(115deg,#111 0 5px,transparent 5px 8px)}.rack button{font:bold 13px Helvetica;border:2px solid #111;box-shadow:2px 2px #111;padding:10px 13px}.rack .bottom{position:absolute;bottom:18px;left:16px;right:16px}.rack button:first-child{background:#ff6026;flex:1}.rack select{font:bold 13px Helvetica}.rack .cut input{appearance:none;background:#151515;height:6px}.rack input::-webkit-slider-thumb{appearance:none;background:#fa5824;border:2px solid black;width:16px;height:24px}
+@media(max-width:780px){header,footer{align-items:flex-start;flex-direction:column}main{padding:22px 12px}}
+</style>
+<main><header><h1>HUSH / AUDIO UTILITY</h1><small>MACOS &nbsp; / &nbsp; MENU BAR STUDIES &nbsp; 01–03</small></header>
+<section>
+<article><h2><span>01</span>PHOSPHOR</h2><div class="panel crt">
+<div class=row><b>HUSH.EXE</b><span>● SYSTEM ON</span></div>
+<h3 data-state>DICTATING_</h3><div>Willow Voice &nbsp;→&nbsp; Apollo / 44.1k</div>
+<div class=scope><div class=row><small>VOICE EQ</small><small>20 Hz — 20 kHz</small></div><svg viewBox="0 0 300 106"></svg></div>
+<div class=row><label for=s1>01 / INPUT</label><select id=s1></select></div><hr>
+<div class=row>02 / DUCK<input aria-label="Phosphor ducking" type=range><output></output></div><hr>
+<div class=row><span>03 / SMART PAUSE</span><b data-time></b></div><div class=bar><i></i></div>
+<div class="row bottom"><button data-toggle></button><span>60s LIMIT</span></div></div></article>
+<article><h2><span>02</span>SOUNDBOARD 95</h2><div class="panel pc">
+<div class="row title"><b>▥ &nbsp;Hush Mixer</b><b>×</b></div><nav><u>F</u>ile &nbsp; <u>O</u>ptions &nbsp; <u>W</u>indow &nbsp; <u>H</u>elp</nav>
+<div class=screen><div class=row><strong data-state>DICTATING</strong><span>44.1 kHz</span></div><svg viewBox="0 0 300 106"></svg><div class=row><span>WILLOW VOICE</span><span>APOLLO • STEREO</span></div></div>
+<fieldset><legend>Playback mixer</legend><div class=row><label for=s2>Audio source</label><select id=s2></select></div><div class=row style="margin-top:13px">Duck<input aria-label="Soundboard ducking" type=range><output></output></div></fieldset>
+<fieldset><legend>Smart Pause</legend><div class=row><span>Pause after 60 seconds</span><b data-time></b></div><div class=bar><i></i></div></fieldset>
+<div class="row controls"><button data-toggle></button><b>✓ &nbsp;Voice EQ</b></div></div></article>
+<article><h2><span>03</span>HARD CUT</h2><div class="panel rack">
+<div class=row><b class=brand>HUSH</b><b class=led data-state>● DICTATING</b></div>
+<div class=face><div class=row><small>ATTENUATION</small><small>VOICE EQ &nbsp; ON</small></div><div class=row><b class=big></b><b style="font:900 32px Helvetica">dB</b></div><svg viewBox="0 0 300 88"></svg></div>
+<div class="row cut">0<input aria-label="Hard Cut ducking" type=range>−24</div>
+<div class=timer><div class=row><b>SMART PAUSE</b><strong data-time></strong></div><div class=bar><i></i></div></div>
+<div class=row><label for=s3>PLAYBACK</label><select id=s3></select></div>
+<div class=row style="margin-top:12px"><small>WILLOW VOICE</small><small>APOLLO / 44.1k</small></div>
+<div class="row bottom"><button data-toggle></button><b>60s LIMIT</b></div></div></article>
+</section><footer><p>Interactive mockups · Change the source, adjust ducking or end the simulated dictation.</p><p>Sample signals only · No audio access</p></footer></main>
+<script>
+document.querySelectorAll('.panel').forEach((panel,k)=>{
+const $=s=>panel.querySelector(s),slider=$('input'),toggle=$('[data-toggle]'),svg=$('svg');
+$('select').innerHTML='<option>Apple Music</option><option>Chrome</option>';
+slider.min=0;slider.max=24;slider.value=12;
+let on=true, t=18, timer;
+function draw(){
+const level=on?+slider.value:0;
+($('output')||$('.big')).textContent=(level?'−'+level:'0')+(k===2?'':' dB');
+$('[data-state]').textContent=(k===2?'● ':'')+(on?'DICTATING':'STANDBY')+(k===0?'_':'');
+toggle.textContent=on?'End dictation':'Start dictation';
+$('[data-time]').textContent=on&&t?'00:'+String(60-t).padStart(2,'0'):'01:00';
+$('.bar i').style.width=(on?t/60*100:0)+'%';
+let graph='';
+if(k===0){
+for(let i=0;i<301;i+=20)graph+='<path d="M'+i+' 5v94" stroke="#1d432e"/>';
+for(let i=5;i<106;i+=19)graph+='<path d="M0 '+i+'h300" stroke="#1d432e"/>';
+let d='M0 13';for(let i=0;i<=300;i++){const y=13+(on?1:0)*(12*Math.exp(-(((i-156)/32)**2))+66*Math.exp(-(((i-202)/35)**2)));d+=' L'+i+' '+y}
+graph+='<path d="'+d+' V100 H0Z" fill="#48ff7815"/><path d="'+d+'" fill="none" stroke="#85ff9c" stroke-width="2"/><circle cx="202" cy="'+(on?80:13)+'" r="4" fill="#caffc8"/>';
+}else if(k===1){
+for(let i=0;i<37;i++){const n=Math.max(1,Math.round((10+4*Math.sin(i*.39)+2*Math.sin(i*2.3)-i*.13)*(1-level/43)));for(let j=0;j<n;j++)graph+='<rect x="'+(3+i*8)+'" y="'+(96-j*6)+'" width="6" height="4" fill="'+(j>9?'#ffee65':'#4af4fa')+'"/>';graph+='<rect x="'+(3+i*8)+'" y="'+(90-n*6)+'" width="6" height="2" fill="#ff6ec3"/>'}
+}else{
+for(let i=0;i<100;i++){const h=(4+34*Math.pow(Math.abs(Math.sin(i*.152)*Math.cos(i*1.72)),.65))*(i<47?1:1-level/30);graph+='<path d="M'+(1+i*3)+' '+(44-h)+'v'+(2*h)+'" stroke="'+(i<47?'#9c998e':'#ff6427')+'" stroke-width="2"/>'}
+graph+='<path d="M141 1v86" stroke="white" stroke-dasharray="3 3"/>'}
+svg.innerHTML=graph;
+}
+slider.oninput=draw;toggle.onclick=()=>{on=!on;clearInterval(timer);t=0;draw();if(on)timer=setInterval(()=>{t++;if(t>=60){clearInterval(timer);draw();$("[data-state]").textContent="MUSIC PAUSED";return}draw()},1000)};draw()
+})
+</script></html>
