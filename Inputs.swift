@@ -12,8 +12,8 @@ func changes(_ old: Set<String>, _ new: Set<String>) -> [String] {
     old.symmetricDifference(new).sorted().map { $0 + (new.contains($0) ? " INPUT ON" : " INPUT OFF") }
 }
 
-func read(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) throws -> [UInt32] {
-    var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
+func read(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) throws -> [UInt32] {
+    var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: 0)
     var size: UInt32 = 0
     func check(_ status: OSStatus) throws {
         if status != noErr { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }

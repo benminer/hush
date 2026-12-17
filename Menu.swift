@@ -16,6 +16,7 @@ struct HushApp: App {
             assert(PlaybackSession.target(source:"Apple Music",native:true) == "Music")
             assert(PlaybackSession.target(source:"Spotify",native:false) == "Spotify")
             assert(PlaybackSession.target(source:"Chrome",native:true) == "Google Chrome")
+            Output.test()
             try! testBeta()
             testDuck()
             testDynamics()
@@ -143,6 +144,9 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             }
         }
     }
+    @Published var output: Output?
+    var nextOutputScan = Date.distantPast
+    var bypass: Bool { output?.bypass ?? true }
     var pause = SmartPause()
     var spotify = SpotifyPause()
     var lastCheck = Date.distantPast
@@ -185,14 +189,27 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             if trusted != AXIsProcessTrusted() { trusted.toggle() }
         }
         do {
-            let enabled = prefs.bool(forKey:"enabled")
+            let refreshIcon = nextOutputScan == .distantPast
+            let wasBypassed = bypass
+            if Date() >= nextOutputScan {
+                nextOutputScan = Date().addingTimeInterval(0.35)
+                let current = Output.current()
+                if current != output {
+                    if current?.uid != output?.uid {
+                        updateRelay(false,app:nil)
+                        nextScan = .distantPast
+                    }
+                    output = current
+                }
+            }
+            let enabled = prefs.bool(forKey:"enabled") && !bypass
             let mode = prefs.string(forKey:"mode") ?? "Hybrid"
             let inputs = enabled ? try snapshot().filter { prefs.bool(forKey:$0) && ["Willow Voice","Wispr Flow"].contains($0) } : []
             if preview && (!enabled || Date() >= until) { preview = false }
             let on = preview || !inputs.isEmpty
-            if on != active {
+            if refreshIcon || on != active || wasBypassed != bypass {
                 active = on
-                item.button?.image = NSImage(systemSymbolName:on ? "waveform.circle.fill" : "waveform",accessibilityDescription:"Hush")
+                item.button?.image = NSImage(systemSymbolName:bypass ? "headphones" : on ? "waveform.circle.fill" : "waveform",accessibilityDescription:bypass ? "Hush bypassed" : "Hush")
             }
             let source = prefs.string(forKey:"source") ?? "Apple Music"
             let auto = source == "Auto"
@@ -260,7 +277,7 @@ struct Panel: View {
             HStack {
                 Text("HUSH").font(.system(size:43,weight:.black)).tracking(-3)
                 Spacer()
-                Text(!enabled ? "OFF" : c.preview ? "PREVIEW" : c.active ? "● DICTATING" : "STANDBY")
+                Text(!enabled ? "OFF" : c.bypass ? "BYPASS" : c.preview ? "PREVIEW" : c.active ? "● DICTATING" : "STANDBY")
                     .font(engraving).foregroundStyle(orange).padding(8).background(ink)
                 Toggle("Enabled",isOn:$enabled).labelsHidden().toggleStyle(.switch)
             }
@@ -297,7 +314,7 @@ struct Panel: View {
                         c.until = Date().addingTimeInterval(5)
                         c.preview.toggle()
                     } label: { Label(c.preview ? "Stop preview" : "Preview 5s",systemImage:c.preview ? "stop.fill":"play.fill") }
-                    .buttonStyle(Keycap(primary:true)).disabled(!enabled || c.recovery != nil)
+                    .buttonStyle(Keycap(primary:true)).disabled(!enabled || c.bypass || c.recovery != nil)
                     Button("Settings") { c.settings = true }.buttonStyle(Keycap())
                 }
             }
@@ -360,12 +377,26 @@ struct Panel: View {
                 if source == "Auto" { Text(c.detected ?? "Waiting").font(engraving) }
                 sourcePicker
             }
-            Text(c.active ? c.status : native && enabled ? c.relayStatus : c.status)
+            Text(enabled && c.bypass ? (c.output.map { "Bypassed · " + $0.name } ?? "Waiting for output") : c.active ? c.status : native && enabled ? c.relayStatus : c.status)
                 .font(engraving).fixedSize(horizontal:false,vertical:true)
         }
     }
     var settingsView: some View {
         VStack(alignment:.leading,spacing:14) {
+            if let output = c.output {
+                Text("OUTPUT DEVICE").font(engraving)
+                Label(output.name,systemImage:output.headphones ? "headphones" : "speaker.wave.2")
+                    .lineLimit(2)
+                Picker("Device behavior",selection:Binding(get:{ c.output?.policy ?? .auto },set:{ policy in
+                    guard c.output?.uid == output.uid else { return }
+                    prefs.set(policy.rawValue,forKey:output.key)
+                    c.nextOutputScan = .distantPast
+                })) {
+                    ForEach(Output.Policy.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                }
+                Text(output.bypass ? "Bypassed on this output" : "Ducking allowed on this output").font(.caption)
+                Divider()
+            }
             if source == "Apple Music" {
                 Toggle("Native EQ",isOn:$nativeMusic).disabled(c.active)
             }

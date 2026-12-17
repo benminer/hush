@@ -37,6 +37,12 @@ open Hush.app
 
 The script compiles the app, signs it locally, verifies the signature, and runs self-checks. For a permanent install, quit Hush and move Hush.app to Applications before enabling launch at login. Rebuilds may require granting permissions again.
 
+## Output devices (main branch)
+
+Open **Settings → Output Device** to set a rule for the current macOS default output. **Automatic** bypasses recognized headphones and otherwise allows ducking. **Always duck** and **Never duck** override detection for that device. Hush remembers the choice by Core Audio device ID across launches.
+
+Bypass stops the relay, Smart Pause and preview. Hush checks the output again when devices change. If a headset reports a generic name or an interface exposes headphones and monitors as the same output, choose a rule manually. Hush cannot tell which physical jack you are using in that case.
+
 ## Spotify desktop
 
 Play a track on this Mac and choose **Spotify** or **Auto**. **Keep Spotify connected** defaults to on to reduce clicks during transitions. You can turn it off in Settings. Smart Pause uses Spotify automation and resumes only if the same track is still paused. The native relay handles the fade. Spotify Connect playback on a remote speaker is outside the local audio path.
