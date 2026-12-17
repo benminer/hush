@@ -63,3 +63,9 @@ Preview simulates one session from seconds 1–3 of a five-second run. Follow wa
 Both modes crossfade from dry stereo to the filtered signal at quarter amplitude over 75 ms. After the last input closes, the effect holds for 400 ms and fades out over 900 ms. The log reports the number of sessions, RMS change during full effect when measurable, and final mix (0 means dry). These settings are independent of Hush 1.1. Disable the installed app before testing Music to avoid double processing. Use Chrome to leave Hush running unchanged.
 
 The lab taps the processes active at startup. Keep playback continuous and avoid changing tabs or output devices during the test.
+
+## Multichannel monitor outputs
+
+For a default output whose first stream has more than two channels, relay mode uses a device-specific process tap on stream 0. It requires preferred stereo channels 1 and 2 and copies only that pair into the stereo engine. Other channels from the tapped process are omitted during relay. Use stereo media only. The tap peak covers all captured channels, while the effect measurement covers the monitor pair.
+
+On a 10-output Universal Audio Thunderbolt interface, the generic stereo mixdown measured a −46 dBFS Chrome tone at −60 dBFS. The direct tap measured −46 dBFS at 44.1 kHz without gain compensation. One initial run produced silence. If that occurs, let the lab exit, check system audio permission and retry with playback already running. Do not raise monitor gain to compensate.

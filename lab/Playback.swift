@@ -32,13 +32,22 @@ final class StereoFIFO: @unchecked Sendable {
     }
     deinit { data.deallocate() }
 
-    func push(_ buffer: AudioBuffer) -> Bool {
-        guard buffer.mNumberChannels == 2, buffer.mDataByteSize % 8 == 0,
+    func push(_ buffer: AudioBuffer, channels: UInt32 = 2) -> Bool {
+        guard channels >= 2, channels <= 1024, buffer.mNumberChannels == channels, buffer.mDataByteSize % (4*channels) == 0,
               let bytes = buffer.mData else { return false }
-        let count = Int(buffer.mDataByteSize)/8
+        let count = Int(buffer.mDataByteSize)/4/Int(channels)
         let start = written.load(ordering:.relaxed)
         guard count > 0, start + count - consumed.load(ordering:.acquiring) <= capacity else { return false }
         let source = bytes.assumingMemoryBound(to:Float.self)
+        if channels > 2 {
+            for i in 0..<count {
+                let j = 2*((start+i)%capacity)
+                data[j] = source[i*Int(channels)]
+                data[j+1] = source[i*Int(channels)+1]
+            }
+            written.store(start+count,ordering:.releasing)
+            return true
+        }
         let offset = start % capacity
         let first = min(count,capacity-offset)
         data.advanced(by:2*offset).update(from:source,count:2*first)
@@ -125,4 +134,17 @@ func testFIFO() {
         fifo.pull(&l,&r,3)
         assert(l == [0,0,0] && fifo.underruns.load(ordering:.relaxed) == 1)
     }
+}
+
+func testMonitorPair() {
+    let fifo = StereoFIFO(4)
+    var frames: [Float] = [1,-1] + Array(repeating:9,count:8) + [2,-2] + Array(repeating:8,count:8)
+    frames.withUnsafeMutableBytes { bytes in
+        let b = AudioBuffer(mNumberChannels:10,mDataByteSize:80,mData:bytes.baseAddress)
+        assert(!fifo.push(b))
+        assert(fifo.push(b,channels:10))
+    }
+    var l: [Float] = [0,0], r = l
+    fifo.pull(&l,&r,2)
+    assert(l == [1,2] && r == [-1,-2])
 }

@@ -4,6 +4,7 @@ import Foundation
 struct Route {
     let uid: String
     let inputStreams: Int
+    let direct: Bool
 
     init() throws {
         guard let device = try read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice).first, device != 0 else {
@@ -19,6 +20,19 @@ struct Route {
         address.mScope = kAudioDevicePropertyScopeInput
         try check(AudioObjectGetPropertyDataSize(device,&address,0,nil,&size),"Input streams")
         inputStreams = Int(size)/4
+        address.mScope = kAudioDevicePropertyScopeOutput
+        address.mSelector = kAudioDevicePropertyStreamFormat
+        var format = AudioStreamBasicDescription()
+        size = UInt32(MemoryLayout.size(ofValue:format))
+        try check(AudioObjectGetPropertyData(device,&address,0,nil,&size,&format),"Output stream")
+        direct = format.mChannelsPerFrame > 2
+        if direct {
+            address.mSelector = kAudioDevicePropertyPreferredChannelsForStereo
+            var pair: [UInt32] = [0,0]
+            size = 8
+            try check(AudioObjectGetPropertyData(device,&address,0,nil,&size,&pair),"Monitor pair")
+            guard pair == [1,2] else { throw NSError(domain:"Expected stereo outputs 1 and 2",code:1) }
+        }
     }
 }
 

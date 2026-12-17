@@ -24,6 +24,7 @@ struct Peak {
 if CommandLine.arguments.contains("--test") {
     testRoute()
     testFIFO()
+    testMonitorPair()
     testDynamics()
     testVoiceEQ()
     let isolated = aggregate(tapID:"test",outputUID:nil)
@@ -71,8 +72,13 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     let dynamic = follow || CommandLine.arguments.contains("--preview")
     let voice = dynamic || CommandLine.arguments.contains("--voice-eq")
     let route = try CommandLine.arguments.contains("--relay") ? Route() : nil
-    let isolated = route != nil && (voice || route?.inputStreams != 0 || CommandLine.arguments.contains("--isolated"))
-    let description = CATapDescription(stereoMixdownOfProcesses:ids)
+    let isolated = route != nil && (route?.direct == true || voice || route?.inputStreams != 0 || CommandLine.arguments.contains("--isolated"))
+    let description: CATapDescription
+    if let route, route.direct {
+        description = CATapDescription(processes:ids,deviceUID:route.uid,stream:0)
+    } else {
+        description = CATapDescription(stereoMixdownOfProcesses:ids)
+    }
     description.isPrivate = true
     description.muteBehavior = route == nil ? .unmuted : .mutedWhenTapped
     var tap: AudioObjectID = 0
@@ -97,9 +103,10 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
               output.mFormatID == format.mFormatID, output.mFormatFlags == format.mFormatFlags,
               output.mSampleRate == format.mSampleRate else { return "Relay needs matching stereo Float32 streams" }
     }
-    guard !isolated || (format.mChannelsPerFrame == 2 && format.mBytesPerFrame == 8) else { return "Expected stereo Float32 tap" }
+    guard !isolated || (format.mChannelsPerFrame >= 2 && format.mBytesPerFrame == 4 * format.mChannelsPerFrame) else { return "Expected stereo Float32 tap" }
     guard !voice || (route != nil && format.mSampleRate > 7600) else { return "Voice EQ requires --relay and a compatible sample rate" }
     let fifo = isolated ? StereoFIFO(eq:voice ? VoiceEQ(rate:format.mSampleRate) : nil, envelope:dynamic ? Envelope(rate:format.mSampleRate) : nil) : nil
+    let channels = format.mChannelsPerFrame
     let engine = try fifo.map { try playback($0,rate:format.mSampleRate) }
     defer { engine?.stop() }
     let queue = DispatchQueue(label:"HushMeter.audio")
@@ -109,7 +116,7 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     defer { meter.deinitialize(count:1); meter.deallocate() }
     try check(AudioDeviceCreateIOProcIDWithBlock(&proc,device,queue) { _,input,_,output,_ in
         if let fifo {
-            guard input.pointee.mNumberBuffers == 1, fifo.push(input.pointee.mBuffers) else {
+            guard input.pointee.mNumberBuffers == 1, fifo.push(input.pointee.mBuffers, channels:channels) else {
                 meter.pointee.missed += 1
                 return
             }
@@ -165,7 +172,7 @@ func measure(_ ids: [AudioObjectID]) throws -> String {
     engine?.stop()
     let gain = voice ? (fifo?.gainReport ?? "") + " • " : ""
     let stats = fifo.map { "isolated • rendered \($0.rendered) frames • underruns \($0.underruns.load(ordering:.relaxed)) • " } ?? ""
-    let summary = dynamic ? "Sessions: \(sessions) • " : ""
+    let summary = "Tap: \(channels) ch • " + (dynamic ? "Sessions: \(sessions) • " : "")
     return queue.sync { summary + gain + stats + "\(Int(format.mSampleRate)) Hz • " + meter.pointee.result + (route == nil ? "" : " • copied \(meter.pointee.copied), skipped \(meter.pointee.missed)") }
 }
 let app = CommandLine.arguments.dropFirst().first(where:{["Music","Google Chrome","Spotify"].contains($0)}) ?? "Music"
