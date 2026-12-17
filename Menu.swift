@@ -26,6 +26,7 @@ struct HushApp: App {
             testMonitorPair()
             testVoiceEQ()
             try! checkPause()
+            try! checkSpotifyPause()
             assert(label("/Applications/Willow Voice.app/Contents/MacOS/Willow") == "Willow Voice")
             assert(label("/Applications/Wispr Flow.app/Contents/Helper") == "Wispr Flow")
             assert(label("/Applications/Music.app/Contents/Music") == nil)
@@ -143,6 +144,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
     var pause = SmartPause()
+    var spotify = SpotifyPause()
     var lastCheck = Date.distantPast
     var retry = Date.distantPast
     @Published var active = false
@@ -168,6 +170,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
         panel.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
     }
     func applicationWillTerminate(_ note: Notification) {
+        try? spotify.update(false,seconds:0,now:0)
         relay?.cancelled.store(true,ordering:.relaxed)
         try? pause.update(recording:false, seconds:60, now:0)
         try? updateMusic(active:false,quitting:true)
@@ -196,14 +199,22 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             if auto && enabled && Date() >= nextScan {
                 nextScan = Date().addingTimeInterval(0.5)
                 let playing = try players.filter { try !outputs($0).isEmpty }
-                let choice = chooseSource(current:detected, active:playing, paused:pause.track != nil)
+                let choice = spotify.track != nil ? "Spotify" : chooseSource(current:detected, active:playing, paused:pause.track != nil)
                 if detected != choice { detected = choice }
             } else if !auto && detected != nil { detected = nil }
             let native = auto || prefs.bool(forKey:"nativeMusic")
             let target = auto ? detected : PlaybackSession.target(source:source,native:native)
             let timed = (source == "Apple Music" || target == "Music") && !inputs.isEmpty && prefs.bool(forKey:"smartPause")
             try pause.update(recording:timed, seconds:max(1,prefs.integer(forKey:"seconds")), now:ProcessInfo.processInfo.systemUptime)
-            if pause.track != nil {
+            do {
+                try spotify.update(target == "Spotify" && !inputs.isEmpty && prefs.bool(forKey:"smartPause"),
+                                   seconds:max(1,prefs.integer(forKey:"seconds")), now:ProcessInfo.processInfo.systemUptime)
+            } catch {
+                warning = "Check Spotify access in Privacy & Security → Automation."
+                spotify.track = nil
+            }
+            relay?.paused.store(spotify.track != nil,ordering:.relaxed)
+            if pause.track != nil || spotify.track != nil {
                 if frozen == nil { frozen = relay?.tape.snapshot() }
             } else if frozen != nil { frozen = nil }
             updateRelay(on, app:enabled && pause.track == nil ? target : nil)
@@ -211,7 +222,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             var text = enabled ? "Listening for dictation" : "Paused"
             if on {
                 text = preview ? "Preview" : inputs.sorted().joined(separator:" + ")
-                text += auto && detected == nil ? " · Waiting for playback" : target == "Spotify" ? " · Spotify" : target == "Google Chrome" ? " · Chrome" : pause.track != nil ? " · Music paused" : native ? " · Native EQ" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
+                text += auto && detected == nil ? " · Waiting for playback" : spotify.track != nil ? " · Spotify paused" : target == "Spotify" ? " · Spotify" : target == "Google Chrome" ? " · Chrome" : pause.track != nil ? " · Music paused" : native ? " · Native EQ" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
             }
             if text != status { status = text }
             if !warning.isEmpty && !on { warning = "" }
@@ -339,8 +350,8 @@ struct Panel: View {
                 }.font(engraving)
             }
             Rectangle().frame(height:2)
-            if usingMusic && smartPause {
-                PauseStrip(seconds:seconds,start:c.pause.start,paused:c.pause.track != nil)
+            if (usingMusic || source == "Spotify" || c.detected == "Spotify") && smartPause {
+                PauseStrip(seconds:seconds,start:c.spotify.start ?? c.pause.start,paused:c.pause.track != nil || c.spotify.track != nil)
                 Rectangle().frame(height:2)
             }
             HStack {
@@ -413,7 +424,7 @@ struct Panel: View {
             }
             Divider()
             HStack { Toggle("Willow Voice",isOn:$willow); Spacer(); Toggle("Wispr Flow",isOn:$wispr) }
-            if source == "Auto" || source == "Apple Music" {
+            if source != "Chrome" {
                 HStack {
                     Toggle("Smart Pause",isOn:$smartPause)
                     Spacer()

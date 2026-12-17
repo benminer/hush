@@ -16,6 +16,7 @@ final class PlaybackSession: Sendable {
     let keepConnected = Atomic<Bool>(false)
     let running = Atomic<Bool>(false)
     let active = Atomic<Bool>(true)
+    let paused = Atomic<Bool>(false)
     let cancelled = Atomic<Bool>(false)
 
     func run(_ fifo: StereoFIFO, route: Route, ids: [AudioObjectID], healthy: () -> Bool) throws -> Int {
@@ -40,6 +41,10 @@ final class PlaybackSession: Sendable {
             if now >= checkAt {
                 let current = try Route()
                 let playing = try outputs(app)
+                if paused.load(ordering:.relaxed) && current.uid == route.uid && current.rate == route.rate {
+                    checkAt = now + 0.5
+                    continue
+                }
                 if playing.isEmpty { return sessions }
                 guard current.uid == route.uid, current.rate == route.rate,
                       playing.sorted() == ids.sorted(),
