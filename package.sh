@@ -2,7 +2,7 @@
 set -eu
 cd "${0:A:h}"
 ./build.sh
-lipo -verify_arch arm64 Hush.app/Contents/MacOS/Hush
+lipo Hush.app/Contents/MacOS/Hush -verify_arch arm64
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 ditto Hush.app "$stage/Hush.app"
