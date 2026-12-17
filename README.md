@@ -10,9 +10,17 @@ Apple silicon · macOS 15 or later. Open the DMG and drag Hush to Applications. 
 
 > Hush is ad-hoc signed and has not been notarized by Apple. macOS may block the first launch. See [Apple’s guidance](https://support.apple.com/en-us/102445) or build from source below.
 
-### Tape Feed and settings
+### First launch
 
-<p><img src="concepts/live-tape.png" width="340" alt="Tape Feed comparing input and ducked output during simulated dictation"> <img src="concepts/settings.png" width="340" alt="Native EQ, persistent Music connection and Smart Pause settings"></p>
+Choose Willow Voice, Wispr Flow or both and finish setup. Play a song, then select **Preview 5s**. Allow system audio access for native processing. Apple Music Smart Pause uses Automation permission.
+
+**Auto** follows one active source at a time using Core Audio output activity. If both are active, Hush keeps its current choice and prefers Apple Music on an initial tie. Chrome includes browser calls and all playing tabs. Pick a specific source to override Auto. Smart Pause only applies to Music. Existing installations retain their previous playback choice.
+
+**Settings → Check for Updates** contacts GitHub only when you click it. If a newer release is available, follow the link to download it. Hush never installs updates automatically.
+
+### Setup, Tape Feed and settings
+
+<p><img src="concepts/setup.png" width="280" alt="First launch setup"> <img src="concepts/live-tape.png" width="280" alt="Tape Feed comparing input and ducked output during simulated dictation"> <img src="concepts/settings.png" width="280" alt="Native EQ, persistent Music connection and Smart Pause settings"></p>
 
 The Hard Cut panel shows the selected ducking depth and Smart Pause countdown. Tape Feed shows the same recent stereo levels before processing (gray IN) and after EQ and ducking (orange OUT). It freezes during Smart Pause. Live levels require the native relay. Enable Keep Music connected or Keep Chrome connected to see levels between dictations. The display stores only a short history of RMS levels in memory. Adjust native ducking from 0 to 24 dB while idle. At 0 dB the vocal EQ still applies. Open **Settings** for playback options, dictation apps, Smart Pause, login and quit.
 
@@ -29,7 +37,7 @@ open Hush.app
 
 The script compiles the app, signs it locally, verifies the signature, and runs self-checks. For a permanent install, quit Hush and move Hush.app to Applications before enabling launch at login. Rebuilds may require granting permissions again.
 
-## Try it
+## Try the original Apple Music controls
 
 1. Play a song in Music. Click the waveform in the menu bar and select **Apple Music**, then open **Settings**, turn off **Native EQ** and select **Volume**.
 2. Click **Preview 5s** and allow Hush to control Music when macOS asks. The slider should drop and return to its starting value.

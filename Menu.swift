@@ -15,6 +15,7 @@ struct HushApp: App {
             assert(PlaybackSession.target(browser:false,native:false) == nil)
             assert(PlaybackSession.target(browser:false,native:true) == "Music")
             assert(PlaybackSession.target(browser:true,native:true) == "Google Chrome")
+            try! testBeta()
             testDuck()
             testDynamics()
             testFIFO()
@@ -48,6 +49,33 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var bands = [0,0,0,-2,-5,-9,-12,-9,-3,0]
     @Published var trusted = AXIsProcessTrusted()
     @Published var recovery = prefs.array(forKey: "restore") as? [Int]
+    @Published var setup = !prefs.bool(forKey:"opened")
+    @Published var detected: String?
+    @Published var checking = false
+    @Published var updateText = ""
+    @Published var newer = false
+    let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0"
+    var nextScan = Date.distantPast
+
+    func checkUpdates() {
+        guard !checking else { return }
+        checking = true
+        newer = false
+        updateText = "Checking GitHub…"
+        Task { @MainActor in
+            defer { checking = false }
+            do {
+                let url = URL(string:"https://api.github.com/repos/benminer/hush/releases/latest")!
+                var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:12)
+                request.setValue("Hush/\(version)",forHTTPHeaderField:"User-Agent")
+                let (data, response) = try await URLSession.shared.data(for:request)
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                let release = try JSONDecoder().decode(Release.self,from:data)
+                newer = try release.newer(than:version)
+                updateText = newer ? "Hush \(release.tag_name) is available." : "You’re up to date."
+            } catch { updateText = "Couldn’t reach GitHub. Try again later." }
+        }
+    }
     var until = Date.distantPast
     var busy = false
     @Published var frozen: [SIMD2<Float>]?
@@ -118,6 +146,10 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     var retry = Date.distantPast
     @Published var active = false
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if setup {
+            if prefs.string(forKey:"source") == nil { prefs.set("Auto",forKey:"source") }
+            if prefs.object(forKey:"nativeMusic") == nil { prefs.set(true,forKey:"nativeMusic") }
+        }
         prefs.register(defaults: ["depth":12,"smartPause":true,"seconds":60,"enabled":true,"mode":"Hybrid","Willow Voice":true,"Wispr Flow":true,"Hybrid":8,"Volume":5])
         item.button?.image = NSImage(systemSymbolName:"waveform", accessibilityDescription:"Hush")
         item.button?.target = self
@@ -126,7 +158,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
         panel.contentViewController = NSHostingController(rootView: Panel(c:self))
         let timer = Timer(timeInterval:0.075,repeats:true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer, forMode:.common)
-        if !trusted || !prefs.bool(forKey:"opened") || recovery != nil { toggle(); prefs.set(true,forKey:"opened") }
+        if setup || recovery != nil { toggle() }
     }
     @objc func toggle() {
         if panel.isShown { panel.performClose(nil); return }
@@ -141,7 +173,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     }
     func tick() {
         if visible != panel.isShown { visible = panel.isShown }
-        guard !busy, recovery == nil, Date() >= retry else { return }
+        guard !busy, !setup, recovery == nil, Date() >= retry else { return }
         busy = true
         defer { busy = false }
         if Date().timeIntervalSince(lastCheck) > 1 {
@@ -158,20 +190,28 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
                 active = on
                 item.button?.image = NSImage(systemSymbolName:on ? "waveform.circle.fill" : "waveform",accessibilityDescription:"Hush")
             }
-            let browser = prefs.string(forKey:"source") == "Chrome"
-            let native = prefs.bool(forKey:"nativeMusic")
-            let target = PlaybackSession.target(browser:browser,native:native)
-            let timed = !browser && !inputs.isEmpty && prefs.bool(forKey:"smartPause")
+            let source = prefs.string(forKey:"source") ?? "Apple Music"
+            let auto = source == "Auto"
+            if auto && enabled && Date() >= nextScan {
+                nextScan = Date().addingTimeInterval(0.5)
+                let choice = chooseSource(current:detected, music:try !outputs("Music").isEmpty,
+                                          chrome:try !outputs("Google Chrome").isEmpty, paused:pause.track != nil)
+                if detected != choice { detected = choice }
+            } else if !auto && detected != nil { detected = nil }
+            let browser = auto ? detected == "Google Chrome" : source == "Chrome"
+            let native = auto || prefs.bool(forKey:"nativeMusic")
+            let target = auto ? detected : PlaybackSession.target(browser:browser,native:native)
+            let timed = !browser && (!auto || detected == "Music") && !inputs.isEmpty && prefs.bool(forKey:"smartPause")
             try pause.update(recording:timed, seconds:max(1,prefs.integer(forKey:"seconds")), now:ProcessInfo.processInfo.systemUptime)
             if pause.track != nil {
                 if frozen == nil { frozen = relay?.tape.snapshot() }
             } else if frozen != nil { frozen = nil }
             updateRelay(on, app:enabled && pause.track == nil ? target : nil)
-            try updateMusic(active:on && target == nil,quitting:!enabled || browser,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
+            try updateMusic(active:on && !auto && target == nil,quitting:!enabled || browser,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
             var text = enabled ? "Listening for dictation" : "Paused"
             if on {
                 text = preview ? "Preview" : inputs.sorted().joined(separator:" + ")
-                text += browser ? " · Chrome" : pause.track != nil ? " · Music paused" : native ? " · Native EQ" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
+                text += auto && detected == nil ? " · Waiting for playback" : browser ? " · Chrome" : pause.track != nil ? " · Music paused" : native ? " · Native EQ" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
             }
             if text != status { status = text }
             if !warning.isEmpty && !on { warning = "" }
@@ -201,7 +241,8 @@ struct Panel: View {
     @AppStorage("Willow Voice") var willow = true
     @AppStorage("Wispr Flow") var wispr = true
     let labels = ["32","64","125","250","500","1k","2k","4k","8k","16k"]
-    var native: Bool { source == "Chrome" || nativeMusic }
+    var native: Bool { source != "Apple Music" || nativeMusic }
+    var usingMusic: Bool { source == "Apple Music" || (source == "Auto" && c.detected == "Music") }
     var body: some View {
         VStack(alignment:.leading,spacing:11) {
             HStack {
@@ -224,6 +265,9 @@ struct Panel: View {
                 }
             }
             Divider()
+            if c.setup {
+                onboarding
+            } else {
             if c.settings {
                 ScrollView { settingsView.padding(.trailing,8) }.frame(height:364)
             } else {
@@ -245,10 +289,39 @@ struct Panel: View {
                     Button("Settings") { c.settings = true }.buttonStyle(Keycap())
                 }
             }
+            }
         }.padding(17).frame(width:366).foregroundStyle(ink).background(paper).tint(orange)
         .environment(\.colorScheme,.light).onAppear {
             if let saved = prefs.array(forKey:"bands") as? [Int], saved.count == 10 { c.bands = saved }
         }
+    }
+    var onboarding: some View {
+        VStack(alignment:.leading,spacing:15) {
+            HStack(spacing:12) {
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:66,height:66)
+                Text("Keep the music.\nLose the lyrics.").font(.system(size:22,weight:.black)).fixedSize(horizontal:false,vertical:true)
+            }
+            Text("01   CHOOSE DICTATION APPS").font(engraving)
+            HStack { Toggle("Willow Voice",isOn:$willow); Spacer(); Toggle("Wispr Flow",isOn:$wispr) }
+            Text("02   SELECT PLAYBACK").font(engraving)
+            sourcePicker
+            Text("Auto follows Apple Music or Chrome. Chrome includes all playing tabs, even calls.").fixedSize(horizontal:false,vertical:true)
+            Text("03   TEST THE EFFECT").font(engraving)
+            Text("Start a song, finish setup and click Preview 5s. Allow system audio access if asked. Smart Pause also needs Music automation. Audio stays in memory.").fixedSize(horizontal:false,vertical:true)
+            Button("Finish setup") {
+                prefs.set(true,forKey:"opened")
+                c.setup = false
+                c.settings = false
+            }.buttonStyle(Keycap(primary:true)).disabled(!willow && !wispr)
+            Button("Quit Hush") { NSApp.terminate(nil) }.buttonStyle(.plain)
+        }.font(.callout)
+    }
+    var sourcePicker: some View {
+        Picker("Playback",selection:$source) {
+            Text("Auto").tag("Auto")
+            Text("Apple Music").tag("Apple Music")
+            Text("Chrome").tag("Chrome")
+        }.labelsHidden().pickerStyle(.menu).tint(ink).disabled(c.active)
     }
     var front: some View {
         VStack(alignment:.leading,spacing:10) {
@@ -264,17 +337,15 @@ struct Panel: View {
                 }.font(engraving)
             }
             Rectangle().frame(height:2)
-            if source == "Apple Music" && smartPause {
+            if usingMusic && smartPause {
                 PauseStrip(seconds:seconds,start:c.pause.start,paused:c.pause.track != nil)
                 Rectangle().frame(height:2)
             }
             HStack {
                 Text("PLAYBACK").font(engraving)
                 Spacer()
-                Picker("Playback",selection:$source) {
-                Text("Apple Music").tag("Apple Music")
-                Text("Chrome").tag("Chrome")
-                }.labelsHidden().pickerStyle(.menu).tint(ink).disabled(c.active)
+                if source == "Auto" { Text(c.detected ?? "Waiting").font(engraving) }
+                sourcePicker
             }
             Text(c.active ? c.status : native && enabled ? c.relayStatus : c.status)
                 .font(engraving).fixedSize(horizontal:false,vertical:true)
@@ -285,12 +356,13 @@ struct Panel: View {
             if source == "Apple Music" {
                 Toggle("Native EQ",isOn:$nativeMusic).disabled(c.active)
             }
-            if source == "Chrome" || nativeMusic {
+            if native {
                 Label("Voice EQ and −\(depth) dB ducking",systemImage:"waveform")
-                if source == "Chrome" {
+                if source != "Apple Music" {
                     Text("Applies to all playing Chrome tabs.").font(.caption).foregroundStyle(.secondary)
                     Toggle("Keep Chrome connected",isOn:$keepChrome)
-                } else {
+                }
+                if source != "Chrome" {
                     Toggle("Keep Music connected",isOn:$keepMusic)
                 }
                 Text("Keeps playback flowing through Hush between dictations to reduce clicks. No audio is saved.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -336,7 +408,7 @@ struct Panel: View {
             }
             Divider()
             HStack { Toggle("Willow Voice",isOn:$willow); Spacer(); Toggle("Wispr Flow",isOn:$wispr) }
-            if source == "Apple Music" {
+            if source != "Chrome" {
                 HStack {
                     Toggle("Smart Pause",isOn:$smartPause)
                     Spacer()
@@ -346,6 +418,15 @@ struct Panel: View {
                         Stepper("Seconds",value:$seconds,in:1...3600).labelsHidden()
                     }
                 }.disabled(c.active).help("Pause after continuous dictation and fade back in when it ends.")
+            }
+            HStack {
+                Text("HUSH / \(c.version)").font(engraving)
+                Spacer()
+                Button("Check for Updates",action:c.checkUpdates).tint(ink).disabled(c.checking)
+            }
+            if !c.updateText.isEmpty { Text(c.updateText).font(.callout) }
+            if c.newer {
+                Link("Open GitHub release",destination:URL(string:"https://github.com/benminer/hush/releases/latest")!)
             }
             Toggle("Launch at login",isOn:$c.login).onChange(of:c.login) { _, value in
                 do {
