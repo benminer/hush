@@ -1,0 +1,41 @@
+name: Release Hush
+on:
+  push:
+    branches: [main]
+    paths: [Info.plist]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: hush-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check version
+        id: version
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || exit 1
+          if ! gh release view "v$version" >/dev/null 2>&1; then
+            echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build, test and verify disk image
+        if: steps.version.outputs.tag != ''
+        run: ./package.sh
+      - name: Publish release
+        if: steps.version.outputs.tag != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" dist/Hush.dmg dist/Hush.dmg.sha256 \
+            --target "$GITHUB_SHA" --title "Hush $TAG" --generate-notes \
+            --notes-file .github/release-notes.md

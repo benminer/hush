@@ -4,7 +4,15 @@ A Swift menu bar app that turns down Apple Music or Chrome while you dictate wit
 
 Hush watches Core Audio input activity, so it works with hold-to-talk and locked dictation. Native EQ and Chrome mode process playback in memory. Hush doesn't save audio, capture keystrokes, or change your system volume.
 
-![Hard Cut panel showing a simulated dictation](concepts/live-tape.png)
+**[Download Hush for Mac](https://github.com/benminer/hush/releases/latest/download/Hush.dmg)** · [All releases and checksums](https://github.com/benminer/hush/releases)
+
+Apple silicon · macOS 15 or later. Open the DMG and drag Hush to Applications. Quit any older copy first. Launch Hush and click the waveform in your menu bar.
+
+> Hush is ad-hoc signed and has not been notarized by Apple. macOS may block the first launch. See [Apple’s guidance](https://support.apple.com/en-us/102445) or build from source below.
+
+### Tape Feed and settings
+
+<p><img src="concepts/live-tape.png" width="340" alt="Tape Feed comparing input and ducked output during simulated dictation"> <img src="concepts/settings.png" width="340" alt="Native EQ, persistent Music connection and Smart Pause settings"></p>
 
 The Hard Cut panel shows the selected ducking depth and Smart Pause countdown. Tape Feed shows the same recent stereo levels before processing (gray IN) and after EQ and ducking (orange OUT). It freezes during Smart Pause. Live levels require the native relay. Enable Keep Music connected or Keep Chrome connected to see levels between dictations. The display stores only a short history of RMS levels in memory. Adjust native ducking from 0 to 24 dB while idle. At 0 dB the vocal EQ still applies. Open **Settings** for playback options, dictation apps, Smart Pause, login and quit.
 
@@ -60,3 +68,7 @@ The EQ controls depend on English Music window and preset names. If Hush exits u
 The [Core Audio lab](lab/README.md) runs separately from Hush. It can meter one app or briefly relay stereo playback on supported outputs.
 
 [Compare the three Hard Cut motion studies](concepts/motion.html) by opening the HTML file locally. Tape Feed is the shipping treatment.
+
+## Releases
+
+Run `./package.sh` on Apple silicon to build and test the app and create a verified disk image and SHA-256 checksum in `dist/`. Increment both version fields in `Info.plist` and push to `main` to publish a new version. The **Release Hush** workflow also supports manual runs on main. It skips versions already published.

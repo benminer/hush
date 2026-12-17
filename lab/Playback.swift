@@ -123,11 +123,15 @@ func playback(_ fifo: StereoFIFO, rate: Double) throws -> AVAudioEngine {
         return noErr
     }
     engine.attach(node)
+    #if compiler(>=6.4)
     if #available(macOS 27, *) {
         try engine.connectNode(node,to:engine.mainMixerNode,fromBus:0,toBus:0,format:stereo)
     } else {
         engine.connect(node,to:engine.mainMixerNode,format:stereo)
     }
+    #else
+    engine.connect(node,to:engine.mainMixerNode,format:stereo)
+    #endif
     try engine.start()
     return engine
 }
