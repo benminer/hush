@@ -5,8 +5,8 @@
 <key>CFBundleName</key><string>Hush</string>
 <key>CFBundleExecutable</key><string>Hush</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>11</string>
-<key>CFBundleShortVersionString</key><string>1.8</string>
+<key>CFBundleVersion</key><string>12</string>
+<key>CFBundleShortVersionString</key><string>1.9</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>LSUIElement</key><true/>
 <key>NSAudioCaptureUsageDescription</key><string>Hush processes Apple Music, Spotify or Chrome playback during dictation, preview, or while the selected source is kept connected. No audio is saved.</string>

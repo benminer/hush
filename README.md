@@ -37,7 +37,7 @@ open Hush.app
 
 The script compiles the app, signs it locally, verifies the signature, and runs self-checks. For a permanent install, quit Hush and move Hush.app to Applications before enabling launch at login. Rebuilds may require granting permissions again.
 
-## Native Voice EQ (main branch)
+## Native Voice EQ
 
 Open **Settings → Voice EQ** while using native playback. Play a song and select **Preview 15s** to adjust the music without starting dictation. Try Flat, Light, Default or Deep, then adjust the cuts at 950 Hz, 2.2 kHz and 3.8 kHz from 0 to 18 dB. The curve shows the combined EQ response at 48 kHz, excluding overall ducking. Flat leaves volume ducking in place. Default restores the original 6, 10 and 5 dB cuts.
 
