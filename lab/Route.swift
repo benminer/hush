@@ -5,6 +5,7 @@ struct Route {
     let uid: String
     let inputStreams: Int
     let direct: Bool
+    let rate: Double
 
     init() throws {
         guard let device = try read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice).first, device != 0 else {
@@ -25,6 +26,7 @@ struct Route {
         var format = AudioStreamBasicDescription()
         size = UInt32(MemoryLayout.size(ofValue:format))
         try check(AudioObjectGetPropertyData(device,&address,0,nil,&size,&format),"Output stream")
+        rate = format.mSampleRate
         direct = format.mChannelsPerFrame > 2
         if direct {
             address.mSelector = kAudioDevicePropertyPreferredChannelsForStereo

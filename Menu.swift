@@ -13,6 +13,10 @@ struct HushApp: App {
     static func runChecks() {
         if CommandLine.arguments.contains("--test") {
             testDuck()
+            testDynamics()
+            testFIFO()
+            testMonitorPair()
+            testVoiceEQ()
             try! checkPause()
             assert(label("/Applications/Willow Voice.app/Contents/MacOS/Willow") == "Willow Voice")
             assert(label("/Applications/Wispr Flow.app/Contents/Helper") == "Wispr Flow")
@@ -38,6 +42,42 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var recovery = prefs.array(forKey: "restore") as? [Int]
     var until = Date.distantPast
     var busy = false
+    var chrome: ChromeSession?
+    var chromeAttempted = false
+    @Published var chromeStatus = "Ready"
+
+    func updateChrome(_ on: Bool, selected: Bool) {
+        if !on { chromeAttempted = false }
+        if let chrome {
+            if chrome.running.load(ordering:.relaxed) {
+                let state = on ? "Processing Chrome" : "Fading back in…"
+                if chromeStatus != state { chromeStatus = state }
+            }
+            chrome.active.store(on,ordering:.relaxed)
+            if !selected { chrome.cancelled.store(true,ordering:.relaxed) }
+            return
+        }
+        guard selected, on, !chromeAttempted else { return }
+        chromeAttempted = true
+        let session = ChromeSession()
+        chrome = session
+        chromeStatus = "Connecting…"
+        DispatchQueue.global(qos:.userInitiated).async {
+            let result: String
+            do {
+                let ids = try outputs("Google Chrome")
+                if ids.isEmpty { result = "Start Chrome playback and retry" }
+                else {
+                    let report = try measure(ids,session:session)
+                    result = report.contains("rendered") ? "Ready" : report
+                }
+            } catch { result = "Relay stopped. Check audio access and output." }
+            DispatchQueue.main.async {
+                self.chrome = nil
+                self.chromeStatus = result
+            }
+        }
+    }
     var pause = SmartPause()
     var lastCheck = Date.distantPast
     var retry = Date.distantPast
@@ -60,6 +100,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
         panel.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
     }
     func applicationWillTerminate(_ note: Notification) {
+        chrome?.cancelled.store(true,ordering:.relaxed)
         try? pause.update(recording:false, seconds:60, now:0)
         try? updateMusic(active:false,quitting:true)
     }
@@ -81,17 +122,20 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
                 active = on
                 item.button?.image = NSImage(systemSymbolName:on ? "waveform.circle.fill" : "waveform",accessibilityDescription:"Hush")
             }
-            let timed = !inputs.isEmpty && prefs.bool(forKey:"smartPause")
+            let browser = prefs.string(forKey:"source") == "Chrome"
+            updateChrome(on, selected:enabled && browser)
+            let timed = !browser && !inputs.isEmpty && prefs.bool(forKey:"smartPause")
             try pause.update(recording:timed, seconds:max(1,prefs.integer(forKey:"seconds")), now:ProcessInfo.processInfo.systemUptime)
-            try updateMusic(active:on,quitting:!enabled,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
+            try updateMusic(active:on && !browser,quitting:!enabled || browser,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
             var text = enabled ? "Listening for dictation" : "Paused"
             if on {
                 text = preview ? "Preview" : inputs.sorted().joined(separator:" + ")
-                text += pause.track != nil ? " · Music paused" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
+                text += browser ? " · Chrome" : pause.track != nil ? " · Music paused" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
             }
             if text != status { status = text }
             if !warning.isEmpty && !on { warning = "" }
         } catch {
+            updateChrome(false,selected:false)
             warning = "Check Music access in Privacy & Security → Automation, and check the Music slider."
             retry = Date().addingTimeInterval(2)
             try? pause.update(recording:false, seconds:60, now:0)
@@ -102,6 +146,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
 
 struct Panel: View {
     @ObservedObject var c: Controller
+    @AppStorage("source") var source = "Apple Music"
     @AppStorage("enabled") var enabled = true
     @AppStorage("smartPause") var smartPause = true
     @AppStorage("seconds") var seconds = 60
@@ -135,54 +180,66 @@ struct Panel: View {
                 }
             }
             Divider()
-            Picker("Mode",selection:$mode) {
-                ForEach(["Volume","EQ","Hybrid"],id:\.self) { Text($0) }
-            }.labelsHidden().pickerStyle(.segmented).disabled(c.active)
-            if mode != "EQ" {
-                let value = mode == "Hybrid" ? $hybrid : $volume
-                HStack { Text("Music during dictation"); Spacer(); Text("\(value.wrappedValue) / 100").monospacedDigit().foregroundStyle(.secondary) }
-                Slider(value:Binding(get:{Double(value.wrappedValue)},set:{value.wrappedValue = Int($0)}),in:2...100,step:1) { Text("Music volume") }
-                    .disabled(c.active)
-            }
-            if mode != "Volume" {
-                if !c.trusted {
-                    Button("Allow Hush to control EQ…") {
-                        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt":true] as CFDictionary)
-                        NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-                    }
+            Picker("Source",selection:$source) {
+                Text("Apple Music").tag("Apple Music")
+                Text("Chrome").tag("Chrome")
+            }.pickerStyle(.segmented).disabled(c.active || c.chrome != nil)
+            if source == "Chrome" {
+                Label("Voice EQ and −12 dB ducking",systemImage:"waveform")
+                Text("Applies to all playing Chrome tabs. Start playback before dictating.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Text(c.chromeStatus).font(.callout)
+            } else {
+                Picker("Mode",selection:$mode) {
+                    ForEach(["Volume","EQ","Hybrid"],id:\.self) { Text($0) }
+                }.labelsHidden().pickerStyle(.segmented).disabled(c.active)
+                if mode != "EQ" {
+                    let value = mode == "Hybrid" ? $hybrid : $volume
+                    HStack { Text("Music during dictation"); Spacer(); Text("\(value.wrappedValue) / 100").monospacedDigit().foregroundStyle(.secondary) }
+                    Slider(value:Binding(get:{Double(value.wrappedValue)},set:{value.wrappedValue = Int($0)}),in:2...100,step:1) { Text("Music volume") }
+                        .disabled(c.active)
                 }
-                Text("Keep Music → Window → Equalizer open on Hush Voice with On unchecked.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                DisclosureGroup("Hush Voice EQ",isExpanded:$c.expanded) {
-                    VStack(spacing:3) {
-                        ForEach(0..<10,id:\.self) { i in
-                            HStack {
-                                Text(labels[i]).frame(width:32,alignment:.trailing)
-                                Slider(value:Binding(get:{Double(c.bands[i])},set:{c.bands[i] = Int($0)}),in:-12...0,step:1) { Text(labels[i]+" Hz") }
-                                Text("\(c.bands[i]) dB").frame(width:48,alignment:.trailing)
+                if mode != "Volume" {
+                    if !c.trusted {
+                        Button("Allow Hush to control EQ…") {
+                            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt":true] as CFDictionary)
+                            NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                        }
+                    }
+                    Text("Keep Music → Window → Equalizer open on Hush Voice with On unchecked.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    DisclosureGroup("Hush Voice EQ",isExpanded:$c.expanded) {
+                        VStack(spacing:3) {
+                            ForEach(0..<10,id:\.self) { i in
+                                HStack {
+                                    Text(labels[i]).frame(width:32,alignment:.trailing)
+                                    Slider(value:Binding(get:{Double(c.bands[i])},set:{c.bands[i] = Int($0)}),in:-12...0,step:1) { Text(labels[i]+" Hz") }
+                                    Text("\(c.bands[i]) dB").frame(width:48,alignment:.trailing)
+                                }
                             }
-                        }
-                        Button("Apply to Hush Voice") {
-                            do {
-                                let script = c.bands.enumerated().map { "set band \($0.offset+1) of EQ preset \"Hush Voice\" to \($0.element)" }.joined(separator:"\n")
-                                guard try music(script) >= 0 else { c.message = "Open Music first."; return }
-                                prefs.set(c.bands,forKey:"bands")
-                                c.message = "Saved to Hush Voice."
-                            } catch { c.message = "Check the Hush Voice preset in Music." }
-                        }
-                    }.font(.caption.monospacedDigit()).disabled(c.active)
+                            Button("Apply to Hush Voice") {
+                                do {
+                                    let script = c.bands.enumerated().map { "set band \($0.offset+1) of EQ preset \"Hush Voice\" to \($0.element)" }.joined(separator:"\n")
+                                    guard try music(script) >= 0 else { c.message = "Open Music first."; return }
+                                    prefs.set(c.bands,forKey:"bands")
+                                    c.message = "Saved to Hush Voice."
+                                } catch { c.message = "Check the Hush Voice preset in Music." }
+                            }
+                        }.font(.caption.monospacedDigit()).disabled(c.active)
+                    }
                 }
             }
             Divider()
             HStack { Toggle("Willow Voice",isOn:$willow); Spacer(); Toggle("Wispr Flow",isOn:$wispr) }
-            HStack {
-                Toggle("Smart Pause",isOn:$smartPause)
-                Spacer()
-                if smartPause {
-                    TextField("Seconds",value:$seconds,format:.number.grouping(.never)).frame(width:48).multilineTextAlignment(.trailing).onChange(of:seconds) { _, n in seconds = min(3600,max(1,n)) }
-                    Text("sec").foregroundStyle(.secondary)
-                    Stepper("Seconds",value:$seconds,in:1...3600).labelsHidden()
-                }
-            }.disabled(c.active).help("Pause after continuous dictation and fade back in when it ends.")
+            if source == "Apple Music" {
+                HStack {
+                    Toggle("Smart Pause",isOn:$smartPause)
+                    Spacer()
+                    if smartPause {
+                        TextField("Seconds",value:$seconds,format:.number.grouping(.never)).frame(width:48).multilineTextAlignment(.trailing).onChange(of:seconds) { _, n in seconds = min(3600,max(1,n)) }
+                        Text("sec").foregroundStyle(.secondary)
+                        Stepper("Seconds",value:$seconds,in:1...3600).labelsHidden()
+                    }
+                }.disabled(c.active).help("Pause after continuous dictation and fade back in when it ends.")
+            }
             Toggle("Launch at login",isOn:$c.login).onChange(of:c.login) { _, value in
                 do {
                     if value { try SMAppService.mainApp.register() }

@@ -69,3 +69,5 @@ The lab taps the processes active at startup. Keep playback continuous and avoid
 For a default output whose first stream has more than two channels, relay mode uses a device-specific process tap on stream 0. It requires preferred stereo channels 1 and 2 and copies only that pair into the stereo engine. Other channels from the tapped process are omitted during relay. Use stereo media only. The tap peak covers all captured channels, while the effect measurement covers the monitor pair.
 
 On a 10-output Universal Audio Thunderbolt interface, the generic stereo mixdown measured a −46 dBFS Chrome tone at −60 dBFS. The direct tap measured −46 dBFS at 44.1 kHz without gain compensation. One initial run produced silence. If that occurs, let the lab exit, check system audio permission and retry with playback already running. Do not raise monitor gain to compensate.
+
+Use `open HushMeter.app --args "Google Chrome" --session-test` with 40 seconds of uninterrupted playback to exercise the menu app's Chrome session loop, including a simulated restart during release and a hold beyond 30 seconds. Select Apple Music in the installed app before running this test.
