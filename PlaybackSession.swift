@@ -3,8 +3,9 @@ import CoreAudio
 import Synchronization
 
 final class PlaybackSession: Sendable {
-    static func target(browser: Bool, native: Bool) -> String? {
-        browser ? "Google Chrome" : native ? "Music" : nil
+    static func target(source: String, native: Bool) -> String? {
+        if source == "Apple Music" { return native ? "Music" : nil }
+        return source == "Chrome" ? "Google Chrome" : players.first { $0 == source }
     }
 
     let tape = TapeFeed()

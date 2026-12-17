@@ -12,9 +12,10 @@ struct HushApp: App {
     @NSApplicationDelegateAdaptor(Controller.self) var controller
     static func runChecks() {
         if CommandLine.arguments.contains("--test") {
-            assert(PlaybackSession.target(browser:false,native:false) == nil)
-            assert(PlaybackSession.target(browser:false,native:true) == "Music")
-            assert(PlaybackSession.target(browser:true,native:true) == "Google Chrome")
+            assert(PlaybackSession.target(source:"Apple Music",native:false) == nil)
+            assert(PlaybackSession.target(source:"Apple Music",native:true) == "Music")
+            assert(PlaybackSession.target(source:"Spotify",native:false) == "Spotify")
+            assert(PlaybackSession.target(source:"Chrome",native:true) == "Google Chrome")
             try! testBeta()
             testDuck()
             testDynamics()
@@ -94,7 +95,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             relayRetry = .distantPast
             relayStatus = "Ready"
         }
-        let keep = app != nil && prefs.bool(forKey:app == "Music" ? "keepMusic" : "keepChrome")
+        let keep = app != nil && prefs.bool(forKey:app == "Google Chrome" ? "keepChrome" : "keep" + (app ?? ""))
         if !on { relayAttempted = false }
         if !keep { relayBlocked = false }
         if let relay {
@@ -194,24 +195,23 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             let auto = source == "Auto"
             if auto && enabled && Date() >= nextScan {
                 nextScan = Date().addingTimeInterval(0.5)
-                let choice = chooseSource(current:detected, music:try !outputs("Music").isEmpty,
-                                          chrome:try !outputs("Google Chrome").isEmpty, paused:pause.track != nil)
+                let playing = try players.filter { try !outputs($0).isEmpty }
+                let choice = chooseSource(current:detected, active:playing, paused:pause.track != nil)
                 if detected != choice { detected = choice }
             } else if !auto && detected != nil { detected = nil }
-            let browser = auto ? detected == "Google Chrome" : source == "Chrome"
             let native = auto || prefs.bool(forKey:"nativeMusic")
-            let target = auto ? detected : PlaybackSession.target(browser:browser,native:native)
-            let timed = !browser && (!auto || detected == "Music") && !inputs.isEmpty && prefs.bool(forKey:"smartPause")
+            let target = auto ? detected : PlaybackSession.target(source:source,native:native)
+            let timed = (source == "Apple Music" || target == "Music") && !inputs.isEmpty && prefs.bool(forKey:"smartPause")
             try pause.update(recording:timed, seconds:max(1,prefs.integer(forKey:"seconds")), now:ProcessInfo.processInfo.systemUptime)
             if pause.track != nil {
                 if frozen == nil { frozen = relay?.tape.snapshot() }
             } else if frozen != nil { frozen = nil }
             updateRelay(on, app:enabled && pause.track == nil ? target : nil)
-            try updateMusic(active:on && !auto && target == nil,quitting:!enabled || browser,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
+            try updateMusic(active:on && !auto && target == nil,quitting:!enabled || target != nil,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
             var text = enabled ? "Listening for dictation" : "Paused"
             if on {
                 text = preview ? "Preview" : inputs.sorted().joined(separator:" + ")
-                text += auto && detected == nil ? " · Waiting for playback" : browser ? " · Chrome" : pause.track != nil ? " · Music paused" : native ? " · Native EQ" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
+                text += auto && detected == nil ? " · Waiting for playback" : target == "Spotify" ? " · Spotify" : target == "Google Chrome" ? " · Chrome" : pause.track != nil ? " · Music paused" : native ? " · Native EQ" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
             }
             if text != status { status = text }
             if !warning.isEmpty && !on { warning = "" }
@@ -230,6 +230,7 @@ struct Panel: View {
     @AppStorage("depth") var depth = 12
     @AppStorage("nativeMusic") var nativeMusic = false
     @AppStorage("keepMusic") var keepMusic = false
+    @AppStorage("keepSpotify") var keepSpotify = false
     @AppStorage("keepChrome") var keepChrome = false
     @AppStorage("source") var source = "Apple Music"
     @AppStorage("enabled") var enabled = true
@@ -305,7 +306,7 @@ struct Panel: View {
             HStack { Toggle("Willow Voice",isOn:$willow); Spacer(); Toggle("Wispr Flow",isOn:$wispr) }
             Text("02   SELECT PLAYBACK").font(engraving)
             sourcePicker
-            Text("Auto follows Apple Music or Chrome. Chrome includes all playing tabs, even calls.").fixedSize(horizontal:false,vertical:true)
+            Text("Auto follows Apple Music, Spotify or Chrome. Chrome includes all playing tabs, even calls.").fixedSize(horizontal:false,vertical:true)
             Text("03   TEST THE EFFECT").font(engraving)
             Text("Start a song, finish setup and click Preview 5s. Allow system audio access if asked. Smart Pause also needs Music automation. Audio stays in memory.").fixedSize(horizontal:false,vertical:true)
             Button("Finish setup") {
@@ -320,6 +321,7 @@ struct Panel: View {
         Picker("Playback",selection:$source) {
             Text("Auto").tag("Auto")
             Text("Apple Music").tag("Apple Music")
+            Text("Spotify").tag("Spotify")
             Text("Chrome").tag("Chrome")
         }.labelsHidden().pickerStyle(.menu).tint(ink).disabled(c.active)
     }
@@ -358,11 +360,14 @@ struct Panel: View {
             }
             if native {
                 Label("Voice EQ and −\(depth) dB ducking",systemImage:"waveform")
-                if source != "Apple Music" {
+                if source == "Auto" || source == "Chrome" {
                     Text("Applies to all playing Chrome tabs.").font(.caption).foregroundStyle(.secondary)
                     Toggle("Keep Chrome connected",isOn:$keepChrome)
                 }
-                if source != "Chrome" {
+                if source == "Auto" || source == "Spotify" {
+                    Toggle("Keep Spotify connected",isOn:$keepSpotify)
+                }
+                if source == "Auto" || source == "Apple Music" {
                     Toggle("Keep Music connected",isOn:$keepMusic)
                 }
                 Text("Keeps playback flowing through Hush between dictations to reduce clicks. No audio is saved.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -408,7 +413,7 @@ struct Panel: View {
             }
             Divider()
             HStack { Toggle("Willow Voice",isOn:$willow); Spacer(); Toggle("Wispr Flow",isOn:$wispr) }
-            if source != "Chrome" {
+            if source == "Auto" || source == "Apple Music" {
                 HStack {
                     Toggle("Smart Pause",isOn:$smartPause)
                     Spacer()

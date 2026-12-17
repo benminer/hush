@@ -1,9 +1,11 @@
 import Foundation
 
-func chooseSource(current: String?, music: Bool, chrome: Bool, paused: Bool) -> String? {
+let players = ["Music", "Spotify", "Google Chrome"]
+
+func chooseSource(current: String?, active: [String], paused: Bool) -> String? {
     if paused { return "Music" }
-    if chrome && (current == "Google Chrome" || !music) { return "Google Chrome" }
-    return music ? "Music" : nil
+    if let current, active.contains(current) { return current }
+    return players.first(where:active.contains)
 }
 
 struct Release: Decodable {
@@ -18,11 +20,14 @@ struct Release: Decodable {
 }
 
 func testBeta() throws {
-    assert(chooseSource(current:nil,music:false,chrome:false,paused:false) == nil)
-    assert(chooseSource(current:nil,music:true,chrome:true,paused:false) == "Music")
-    assert(chooseSource(current:"Google Chrome",music:true,chrome:true,paused:false) == "Google Chrome")
-    assert(chooseSource(current:"Music",music:false,chrome:true,paused:false) == "Google Chrome")
-    assert(chooseSource(current:"Music",music:false,chrome:true,paused:true) == "Music")
+    assert(chooseSource(current:nil,active:["Spotify","Google Chrome"],paused:false) == "Spotify")
+    assert(chooseSource(current:"Spotify",active:players,paused:false) == "Spotify")
+    assert(chooseSource(current:"Spotify",active:["Music"],paused:false) == "Music")
+    assert(chooseSource(current:nil,active:[],paused:false) == nil)
+    assert(chooseSource(current:nil,active:players,paused:false) == "Music")
+    assert(chooseSource(current:"Google Chrome",active:players,paused:false) == "Google Chrome")
+    assert(chooseSource(current:"Music",active:["Google Chrome"],paused:false) == "Google Chrome")
+    assert(chooseSource(current:"Music",active:["Google Chrome"],paused:true) == "Music")
     let next = try Release(tag_name:"v1.10").newer(than:"1.6")
     let same = try Release(tag_name:"v1.6").newer(than:"1.6")
     assert(next && !same)
