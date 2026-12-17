@@ -44,35 +44,46 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     var busy = false
     var chrome: ChromeSession?
     var chromeAttempted = false
+    var chromeRetry = Date.distantPast
+    var chromeBlocked = false
     @Published var chromeStatus = "Ready"
 
     func updateChrome(_ on: Bool, selected: Bool) {
+        let keep = selected && prefs.bool(forKey:"keepChrome")
         if !on { chromeAttempted = false }
+        if !keep { chromeBlocked = false }
         if let chrome {
+            chrome.keepConnected.store(keep,ordering:.relaxed)
             if chrome.running.load(ordering:.relaxed) {
-                let state = on ? "Processing Chrome" : "Fading back in…"
+                let state = on ? "Processing Chrome" : keep ? "Chrome connected" : "Fading back in…"
                 if chromeStatus != state { chromeStatus = state }
             }
             chrome.active.store(on,ordering:.relaxed)
             if !selected { chrome.cancelled.store(true,ordering:.relaxed) }
             return
         }
-        guard selected, on, !chromeAttempted else { return }
+        guard selected, (on || (keep && !chromeBlocked)), Date() >= chromeRetry, !chromeAttempted else { return }
         chromeAttempted = true
         let session = ChromeSession()
+        session.active.store(on,ordering:.relaxed)
+        session.keepConnected.store(keep,ordering:.relaxed)
         chrome = session
-        chromeStatus = "Connecting…"
+        if on { chromeStatus = "Connecting…" }
         DispatchQueue.global(qos:.userInitiated).async {
             let result: String
+            let waiting: Bool
             do {
                 let ids = try outputs("Google Chrome")
-                if ids.isEmpty { result = "Start Chrome playback and retry" }
+                if ids.isEmpty { waiting = true; result = "Waiting for Chrome playback" }
                 else {
                     let report = try measure(ids,session:session)
+                    waiting = false
                     result = report.contains("rendered") ? "Ready" : report
                 }
-            } catch { result = "Relay stopped. Check audio access and output." }
+            } catch { waiting = false; result = "Relay stopped. Check audio access and output." }
             DispatchQueue.main.async {
+                self.chromeBlocked = !waiting && result != "Ready"
+                self.chromeRetry = Date().addingTimeInterval(waiting ? 0.75 : 0)
                 self.chrome = nil
                 self.chromeStatus = result
             }
@@ -146,6 +157,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
 
 struct Panel: View {
     @ObservedObject var c: Controller
+    @AppStorage("keepChrome") var keepChrome = false
     @AppStorage("source") var source = "Apple Music"
     @AppStorage("enabled") var enabled = true
     @AppStorage("smartPause") var smartPause = true
@@ -183,10 +195,12 @@ struct Panel: View {
             Picker("Source",selection:$source) {
                 Text("Apple Music").tag("Apple Music")
                 Text("Chrome").tag("Chrome")
-            }.pickerStyle(.segmented).disabled(c.active || c.chrome != nil)
+            }.pickerStyle(.segmented).disabled(c.active)
             if source == "Chrome" {
                 Label("Voice EQ and −12 dB ducking",systemImage:"waveform")
                 Text("Applies to all playing Chrome tabs. Start playback before dictating.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Toggle("Keep Chrome connected",isOn:$keepChrome)
+                Text("Keeps Chrome audio flowing through Hush between dictations to reduce clicks. No audio is saved.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 Text(c.chromeStatus).font(.callout)
             } else {
                 Picker("Mode",selection:$mode) {

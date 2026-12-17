@@ -34,12 +34,15 @@ do {
             if CommandLine.arguments.contains("--session-test") && app == "Google Chrome" {
                 try report("Checking Chrome session for 36 seconds")
                 let session = ChromeSession()
+                session.keepConnected.store(true,ordering:.relaxed)
                 DispatchQueue.global().async {
+                    while !session.running.load(ordering:.relaxed) { Thread.sleep(forTimeInterval:0.01) }
                     Thread.sleep(forTimeInterval:2)
                     session.active.store(false,ordering:.relaxed)
-                    Thread.sleep(forTimeInterval:0.8)
+                    Thread.sleep(forTimeInterval:3)
                     session.active.store(true,ordering:.relaxed)
-                    Thread.sleep(forTimeInterval:32)
+                    Thread.sleep(forTimeInterval:30)
+                    session.keepConnected.store(false,ordering:.relaxed)
                     session.active.store(false,ordering:.relaxed)
                 }
                 try report(measure(ids,session:session))

@@ -31,7 +31,9 @@ The script compiles the app, signs it locally, verifies the signature, and runs 
 
 Select **Chrome** in the waveform menu, start a song in Chrome, then click **Preview 5s**. Grant Hush system audio recording access if prompted and retry after granting permission. No separate lab or Music Equalizer window is needed. The source selection persists. Choose **Apple Music** to return to the original controls, including Smart Pause.
 
-Chrome mode affects all audio from the Chrome processes playing when dictation starts, including calls. It uses a fixed vocal EQ plus 12 dB of attenuation. Each session starts a private process tap and fades back to direct playback after dictation. There is no 30-second cutoff. A brief gap is possible during routing changes. If playback or the output route changes, the relay can stop until the next dictation. For multichannel interfaces use stereo content on the first output pair. Avoid running the audio lab at the same time.
+Chrome mode affects all audio from the Chrome processes playing when dictation starts, including calls. It uses a fixed vocal EQ plus 12 dB of attenuation. By default each session starts a private process tap and fades back to direct playback after dictation. There is no 30-second cutoff. A brief gap is possible during routing changes. If playback or the output route changes, the relay can stop until the next dictation. For multichannel interfaces use stereo content on the first output pair. Avoid running the audio lab at the same time.
+
+Enable **Keep Chrome connected** to reduce snaps at dictation boundaries. Wait for **Chrome connected** before speaking. Hush keeps processing Chrome playback in memory between dictations, including other tabs, and passes the original samples through when the effect is off. This adds buffering latency and can affect video sync. The initial connection and disconnection can still cause a brief gap. Disable this option to return to per-session capture.
 
 ## Set up Apple Music EQ
 

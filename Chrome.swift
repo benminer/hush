@@ -3,6 +3,7 @@ import CoreAudio
 import Synchronization
 
 final class ChromeSession: Sendable {
+    let keepConnected = Atomic<Bool>(false)
     let running = Atomic<Bool>(false)
     let active = Atomic<Bool>(true)
     let cancelled = Atomic<Bool>(false)
@@ -21,14 +22,16 @@ final class ChromeSession: Sendable {
             if on && !previous { sessions += 1 }
             previous = on
             fifo.active.store(on,ordering:.relaxed)
-            if on { release = nil }
+            if on || keepConnected.load(ordering:.relaxed) { release = nil }
             else if let end = release {
                 if now >= end { break }
             } else { release = now + 1.4 }
             if now >= checkAt {
                 let current = try Route()
+                let playing = try outputs("Google Chrome")
+                if playing.isEmpty { return sessions }
                 guard current.uid == route.uid, current.rate == route.rate,
-                      try outputs("Google Chrome").sorted() == ids.sorted(),
+                      playing.sorted() == ids.sorted(),
                       healthy(), fifo.rendered > lastFrames,
                       fifo.underruns.load(ordering:.relaxed) < 4 else {
                     throw NSError(domain:"Chrome relay interrupted",code:1)
