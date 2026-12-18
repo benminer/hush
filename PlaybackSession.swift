@@ -4,6 +4,7 @@ import Synchronization
 
 final class PlaybackSession: Sendable {
     static func target(source: String, native: Bool) -> String? {
+        if source.hasPrefix("/") && source.hasSuffix(".app") { return source }
         if source == "Apple Music" { return native ? "Music" : nil }
         return source == "Chrome" ? "Google Chrome" : players.first { $0 == source }
     }

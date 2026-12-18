@@ -17,6 +17,13 @@ struct HushApp: App {
             assert(PlaybackSession.target(source:"Spotify",native:false) == "Spotify")
             assert(PlaybackSession.target(source:"Chrome",native:true) == "Google Chrome")
             Output.test()
+            let custom = "/Applications/Example.app"
+            assert(PlaybackSession.target(source:custom,native:false) == custom)
+            assert(appTitle(custom) == "Example")
+            assert(belongsToApp(custom + "/Contents/Helpers/Child.app/Contents/MacOS/Child",custom))
+            assert(!belongsToApp("/Other/Example.app/Contents/MacOS/Example",custom))
+            assert(!belongsToApp(custom + ".bak/Contents/MacOS/Example",custom))
+            assert(belongsToApp("/Applications/Google Chrome.app/Contents/Helper","Google Chrome"))
             try! testBeta()
             testDuck()
             testDynamics()
@@ -43,6 +50,19 @@ struct HushApp: App {
 final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let panel = NSPopover()
+    @Published var triggers = prefs.stringArray(forKey:"customTriggers") ?? [] {
+        didSet { prefs.set(triggers,forKey:"customTriggers") }
+    }
+    @Published var runningApps: [String] = []
+    func refreshApps() {
+        let paths = NSWorkspace.shared.runningApplications.compactMap { app -> String? in
+            guard app.activationPolicy != .prohibited, app.processIdentifier != getpid(),
+                  let url = app.bundleURL, url.pathExtension == "app",
+                  app.activationPolicy == .regular || (!url.path.hasPrefix("/System/") && !url.path.contains("/Contents/")) else { return nil }
+            return url.resolvingSymlinksInPath().path
+        }
+        runningApps = Set(paths).sorted { appTitle($0).localizedStandardCompare(appTitle($1)) == .orderedAscending }
+    }
     @Published var willowState = "Checking…"
     @Published var status = "Listening for dictation"
     @Published var warning = ""
@@ -113,7 +133,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             relay.depth.store(prefs.integer(forKey:"depth"),ordering:.relaxed)
             relay.keepConnected.store(keep,ordering:.relaxed)
             if relay.running.load(ordering:.relaxed) {
-                let state = on ? "Processing \(relay.app)" : keep ? "\(relay.app) connected" : "Fading back in…"
+                let state = on ? "Processing \(appTitle(relay.app))" : keep ? "\(appTitle(relay.app)) connected" : "Fading back in…"
                 if relayStatus != state { relayStatus = state }
             }
             relay.active.store(on,ordering:.relaxed)
@@ -133,7 +153,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             let waiting: Bool
             do {
                 let ids = try outputs(app)
-                if ids.isEmpty { waiting = true; result = "Waiting for \(app) playback" }
+                if ids.isEmpty { waiting = true; result = "Waiting for \(appTitle(app)) playback" }
                 else {
                     let report = try measure(ids,session:session)
                     waiting = false
@@ -175,6 +195,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
     @objc func toggle() {
         if panel.isShown { panel.performClose(nil); return }
         guard let button = item.button else { return }
+        refreshApps()
         NSApp.activate(ignoringOtherApps:true)
         panel.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
     }
@@ -209,8 +230,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
             }
             let enabled = prefs.bool(forKey:"enabled") && !bypass
             let mode = prefs.string(forKey:"mode") ?? "Hybrid"
-            let observed = enabled || (visible && (settings || setup)) ? try snapshot() : []
-            let inputs = enabled ? observed.filter { prefs.bool(forKey:$0) && ["Willow Voice","Wispr Flow"].contains($0) } : []
+            let observed = enabled || (visible && (settings || setup)) ? try snapshot(triggers:triggers) : []
+            let inputs = enabled ? observed.filter { triggers.contains($0) || (["Willow Voice","Wispr Flow"].contains($0) && prefs.bool(forKey:$0)) } : []
             if visible && (settings || setup) {
                 let state: String
                 if observed.contains("Willow Voice") { state = "Mic active" }
@@ -233,7 +254,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
                 let choice = spotify.track != nil ? "Spotify" : chooseSource(current:detected, active:playing, paused:pause.track != nil)
                 if detected != choice { detected = choice }
             } else if !auto && detected != nil { detected = nil }
-            let native = auto || prefs.bool(forKey:"nativeMusic")
+            let native = source != "Apple Music" || prefs.bool(forKey:"nativeMusic")
             let target = auto ? detected : PlaybackSession.target(source:source,native:native)
             let timed = (source == "Apple Music" || target == "Music") && !inputs.isEmpty && prefs.bool(forKey:"smartPause")
             try pause.update(recording:timed, seconds:max(1,prefs.integer(forKey:"seconds")), now:ProcessInfo.processInfo.systemUptime)
@@ -249,11 +270,11 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject {
                 if frozen == nil { frozen = relay?.tape.snapshot() }
             } else if frozen != nil { frozen = nil }
             updateRelay(on, app:enabled && pause.track == nil ? target : nil)
-            try updateMusic(active:on && !auto && target == nil,quitting:!enabled || target != nil,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
+            try updateMusic(active:on && source == "Apple Music" && target == nil,quitting:!enabled || target != nil,mode:mode,level:max(1,min(100,prefs.integer(forKey:mode))))
             var text = enabled ? "Listening for dictation" : "Paused"
             if on {
-                text = preview ? "Preview" : inputs.sorted().joined(separator:" + ")
-                text += auto && detected == nil ? " · Waiting for playback" : spotify.track != nil ? " · Spotify paused" : target == "Spotify" ? " · Spotify" : target == "Google Chrome" ? " · Chrome" : pause.track != nil ? " · Music paused" : native ? " · Native EQ" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
+                text = preview ? "Preview" : inputs.map(appTitle).sorted().joined(separator:" + ")
+                text += source.hasPrefix("/") ? " · " + appTitle(source) : auto && detected == nil ? " · Waiting for playback" : spotify.track != nil ? " · Spotify paused" : target == "Spotify" ? " · Spotify" : target == "Google Chrome" ? " · Chrome" : pause.track != nil ? " · Music paused" : native ? " · Native EQ" : ownedEQ != nil ? " · EQ on" : duck.original != nil ? " · Volume only" : " · No effect"
             }
             if text != status { status = text }
             if !warning.isEmpty && !on { warning = "" }
@@ -376,6 +397,13 @@ struct Panel: View {
             Text("Apple Music").tag("Apple Music")
             Text("Spotify").tag("Spotify")
             Text("Chrome").tag("Chrome")
+            Divider()
+            if source.hasPrefix("/") && !c.runningApps.contains(source) {
+                Text(appTitle(source)).tag(source)
+            }
+            ForEach(c.runningApps.filter { !players.contains(appTitle($0)) },id:\.self) { path in
+                Text(appTitle(path)).tag(path)
+            }
         }.labelsHidden().pickerStyle(.menu).tint(ink).disabled(c.active)
     }
     var front: some View {
@@ -450,6 +478,30 @@ struct Panel: View {
     }
     var settingsView: some View {
         VStack(alignment:.leading,spacing:14) {
+            Text("MIC TRIGGERS").font(engraving)
+            dictationApps
+            ForEach(c.triggers,id:\.self) { path in
+                HStack {
+                    Text(appTitle(path)).lineLimit(1).help(path)
+                    Spacer()
+                    Button("Remove") { c.triggers.removeAll { $0 == path } }
+                        .accessibilityLabel("Remove " + appTitle(path))
+                }
+            }
+            Menu("Add running app…") {
+                ForEach(c.runningApps.filter { !c.triggers.contains($0) && !["Willow Voice","Wispr Flow"].contains(appTitle($0)) },id:\.self) { path in
+                    Button(appTitle(path)) { c.triggers.append(path) }
+                }
+            }
+            Text("Any microphone use in a selected app triggers ducking, including calls.").font(.caption).fixedSize(horizontal:false,vertical:true)
+            HStack { Text("PLAYBACK").font(engraving); Spacer(); sourcePicker }
+            if source.hasPrefix("/") {
+                Toggle("Keep connected",isOn:Binding(get:{ prefs.bool(forKey:"keep" + source) },set:{ value in
+                    prefs.set(value,forKey:"keep" + source)
+                    c.objectWillChange.send()
+                }))
+            }
+            Divider()
             if let output = c.output {
                 Text("OUTPUT DEVICE").font(engraving)
                 Label(output.name,systemImage:output.headphones ? "headphones" : "speaker.wave.2")
@@ -522,8 +574,7 @@ struct Panel: View {
                 }
             }
             Divider()
-            dictationApps
-            if source != "Chrome" {
+            if ["Auto","Apple Music","Spotify"].contains(source) {
                 HStack {
                     Toggle("Smart Pause",isOn:$smartPause)
                     Spacer()

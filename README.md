@@ -37,6 +37,12 @@ open Hush.app
 
 The script compiles the app, signs it locally, verifies the signature, and runs self-checks. For a permanent install, quit Hush and move Hush.app to Applications before enabling launch at login. Rebuilds may require granting permissions again.
 
+## Custom apps (main branch)
+
+Launch the app first, then open Hush. Under **Settings → Mic Triggers → Add running app**, select any additional dictation or calling apps. All microphone activity in those apps counts, including background calls. Remove a trigger in Settings to stop watching it.
+
+Choose one running app under **Playback** for native EQ and ducking. Auto still follows Apple Music, Spotify and Chrome. Smart Pause is limited to Apple Music and Spotify. Hush remembers custom app paths. Reselect an app if you move or rename it. Audio handled by a separate system process may be unavailable.
+
 ## Native Voice EQ
 
 Open **Settings → Voice EQ** while using native playback. Play a song and select **Preview 15s** to adjust the music without starting dictation. Try Flat, Light, Default or Deep, then adjust the cuts at 950 Hz, 2.2 kHz and 3.8 kHz from 0 to 18 dB. The curve shows the combined EQ response at 48 kHz, excluding overall ducking. Flat leaves volume ducking in place. Default restores the original 6, 10 and 5 dB cuts.

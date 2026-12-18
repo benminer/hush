@@ -26,7 +26,7 @@ func outputs(_ app: String) throws -> [AudioObjectID] {
         guard try read(id,kAudioProcessPropertyIsRunningOutput).first == 1,
               let pid = try read(id,kAudioProcessPropertyPID).first else { return false }
         var path = [CChar](repeating:0,count:4096)
-        return proc_pidpath(Int32(bitPattern:pid),&path,4096) > 0 && String(cString:path).contains("/\(app).app/")
+        return proc_pidpath(Int32(bitPattern:pid),&path,4096) > 0 && belongsToApp(String(cString:path),app)
     }
 }
 func check(_ status: OSStatus, _ stage: String) throws {

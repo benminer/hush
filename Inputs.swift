@@ -30,7 +30,16 @@ func read(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, scope: A
     return Array(data.prefix(Int(size)/4))
 }
 
-func snapshot() throws -> Set<String> {
+func appTitle(_ app: String) -> String {
+    app.hasPrefix("/") ? URL(fileURLWithPath:app).deletingPathExtension().lastPathComponent : app
+}
+
+func belongsToApp(_ path: String, _ app: String) -> Bool {
+    if app.hasPrefix("/") { return app.hasSuffix(".app") && path.hasPrefix(app + "/") }
+    return path.contains("/\(app).app/")
+}
+
+func snapshot(triggers: [String] = []) throws -> Set<String> {
     let ids = try read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
     var active = Set<String>()
     for id in ids {
@@ -38,7 +47,8 @@ func snapshot() throws -> Set<String> {
               let pid = try read(id, kAudioProcessPropertyPID).first else { continue }
         var path = [CChar](repeating: 0, count: 4096)
         let n = proc_pidpath(Int32(bitPattern: pid), &path, UInt32(path.count))
-        let name = label(n > 0 ? String(cString:path) : "") ??
+        let executable = n > 0 ? String(cString:path) : ""
+        let name = triggers.first(where:{ belongsToApp(executable,$0) }) ?? label(executable) ??
             label("",bundleID:NSRunningApplication(processIdentifier:Int32(bitPattern:pid))?.bundleIdentifier)
         active.insert(name ?? "Other input (PID \(pid))")
     }
